@@ -104,23 +104,44 @@ class HelpTests(unittest.TestCase):
             spec.loader.exec_module(module)
             gensokyo = sys.modules[f"{package_name}.gensokyo"]
 
+            class FakeApplication:
+                def __init__(self, owner: "FakeHtmlRender") -> None:
+                    self.owner = owner
+
+                async def aclose(self) -> None:
+                    self.owner.close_calls += 1
+
             class FakeHtmlRender:
                 def __init__(self) -> None:
                     self.calls: list[dict[str, object]] = []
-                    self.shutdown_calls = 0
+                    self.close_calls = 0
+                    self.set_default_application_calls: list[object] = []
+                    self.application = FakeApplication(self)
 
                 async def render_template(
                     self,
-                    _template_path: str,
+                    template_path: str,
+                    template_name: str,
+                    variables: object,
                     **kwargs: object,
                 ) -> bytes:
-                    self.calls.append(kwargs)
+                    self.calls.append(
+                        {
+                            "template_path": template_path,
+                            "template_name": template_name,
+                            "variables": variables,
+                            **kwargs,
+                        }
+                    )
                     if len(self.calls) == 1:
                         raise RuntimeError
                     return b"rendered-after-retry"
 
-                async def shutdown_render(self) -> None:
-                    self.shutdown_calls += 1
+                def get_default_application(self) -> FakeApplication:
+                    return self.application
+
+                def set_default_application(self, application: object) -> None:
+                    self.set_default_application_calls.append(application)
 
             fake = FakeHtmlRender()
             with patch("nonebot.require", return_value=fake):
@@ -129,9 +150,235 @@ class HelpTests(unittest.TestCase):
                 )
 
             self.assertEqual(rendered, b"rendered-after-retry")
-            self.assertEqual(fake.shutdown_calls, 1)
-            self.assertEqual(fake.calls[1]["device_scale_factor"], 1.0)
-            self.assertEqual(fake.calls[1]["screenshot_timeout"], 60_000)
+            self.assertEqual(fake.close_calls, 1)
+            self.assertEqual(fake.set_default_application_calls, [None])
+            self.assertEqual(fake.calls[0]["template_path"], gensokyo.TEMPLATE_PATH)
+            self.assertEqual(fake.calls[0]["template_name"], "help.html")
+            self.assertEqual(fake.calls[0]["variables"], {"mode": "index", "entries": []})
+            self.assertNotIn("pages", fake.calls[0])
+            self.assertEqual(fake.calls[1]["device_pixel_ratio"], 1.0)
+            self.assertEqual(fake.calls[1]["timeout_seconds"], 60.0)
+        finally:
+            for name in list(sys.modules):
+                if name == package_name or name.startswith(f"{package_name}."):
+                    sys.modules.pop(name, None)
+
+    def test_renderer_reraises_and_cleans_up_after_retry_failure(self) -> None:
+        import nonebot
+
+        nonebot.init()
+        package_name = "amia_help_renderer_retry_failure_test"
+        spec = importlib.util.spec_from_file_location(
+            package_name,
+            PLUGIN_ROOT / "__init__.py",
+            submodule_search_locations=[str(PLUGIN_ROOT)],
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[package_name] = module
+        try:
+            spec.loader.exec_module(module)
+            gensokyo = sys.modules[f"{package_name}.gensokyo"]
+            first_error = RuntimeError("initial render failed")
+            retry_error = RuntimeError("retry render failed")
+
+            class FakeApplication:
+                def __init__(self, owner: "FakeHtmlRender") -> None:
+                    self.owner = owner
+
+                async def aclose(self) -> None:
+                    self.owner.close_calls += 1
+
+            class FakeHtmlRender:
+                def __init__(self) -> None:
+                    self.calls: list[dict[str, object]] = []
+                    self.close_calls = 0
+                    self.set_default_application_calls: list[object] = []
+                    self.application = FakeApplication(self)
+
+                async def render_template(
+                    self,
+                    template_path: str,
+                    template_name: str,
+                    variables: object,
+                    **kwargs: object,
+                ) -> bytes:
+                    self.calls.append(
+                        {
+                            "template_path": template_path,
+                            "template_name": template_name,
+                            "variables": variables,
+                            **kwargs,
+                        }
+                    )
+                    if len(self.calls) == 1:
+                        raise first_error
+                    raise retry_error
+
+                def get_default_application(self) -> FakeApplication:
+                    return self.application
+
+                def set_default_application(self, application: object) -> None:
+                    self.set_default_application_calls.append(application)
+
+            fake = FakeHtmlRender()
+            with patch("nonebot.require", return_value=fake):
+                with self.assertRaises(RuntimeError) as raised:
+                    asyncio.run(gensokyo._render_template(mode="index", entries=[]))
+
+            self.assertIs(raised.exception, retry_error)
+            self.assertEqual(fake.close_calls, 2)
+            self.assertEqual(len(fake.set_default_application_calls), 2)
+            self.assertEqual(fake.set_default_application_calls, [None, None])
+        finally:
+            for name in list(sys.modules):
+                if name == package_name or name.startswith(f"{package_name}."):
+                    sys.modules.pop(name, None)
+
+    def test_gensokyo_probe_accepts_both_response_shapes_and_retries(self) -> None:
+        import nonebot
+
+        nonebot.init()
+        package_name = "amia_help_gensokyo_probe_test"
+        spec = importlib.util.spec_from_file_location(
+            package_name,
+            PLUGIN_ROOT / "__init__.py",
+            submodule_search_locations=[str(PLUGIN_ROOT)],
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[package_name] = module
+        try:
+            spec.loader.exec_module(module)
+            gensokyo = sys.modules[f"{package_name}.gensokyo"]
+
+            class FakeAdapter:
+                __module__ = "nonebot.adapters.onebot.v11.test"
+
+            class FakeBot:
+                adapter = FakeAdapter()
+                self_id = "probe-bot"
+
+                def __init__(self) -> None:
+                    self.calls = 0
+                    self.response: object = None
+
+                async def call_api(self, _api: str) -> object:
+                    self.calls += 1
+                    if self.response is RuntimeError:
+                        raise RuntimeError
+                    return self.response
+
+            bot = FakeBot()
+            gensokyo._VERSION_CACHE.clear()
+            with patch.dict(
+                os.environ,
+                {"AMIA_HELP_MARKDOWN_MODE": "auto"},
+                clear=False,
+            ):
+                bot.response = RuntimeError
+                self.assertFalse(asyncio.run(gensokyo.is_gensokyo_bot(bot)))
+                bot.response = {"data": {"app_name": "gensokyo"}}
+                self.assertTrue(asyncio.run(gensokyo.is_gensokyo_bot(bot)))
+                self.assertEqual(bot.calls, 2)
+
+                bot.self_id = "raw-data-bot"
+                bot.response = {"app_name": "gensokyo"}
+                self.assertTrue(asyncio.run(gensokyo.is_gensokyo_bot(bot)))
+
+                class WrappedAdapter:
+                    __module__ = "custom.gensokyo_wrapper"
+
+                forced_bot = FakeBot()
+                forced_bot.adapter = WrappedAdapter()
+                forced_bot.self_id = "forced-markdown-bot"
+                with patch.dict(
+                    os.environ,
+                    {"AMIA_HELP_MARKDOWN_MODE": "on"},
+                    clear=False,
+                ):
+                    gensokyo._VERSION_CACHE.clear()
+                    self.assertTrue(
+                        asyncio.run(gensokyo.is_gensokyo_bot(forced_bot))
+                    )
+                    self.assertEqual(forced_bot.calls, 0)
+        finally:
+            for name in list(sys.modules):
+                if name == package_name or name.startswith(f"{package_name}."):
+                    sys.modules.pop(name, None)
+
+    def test_upload_failure_keeps_help_image_text_and_keyboard_in_one_markdown(self) -> None:
+        import nonebot
+
+        nonebot.init()
+        package_name = "amia_help_local_markdown_fallback_test"
+        spec = importlib.util.spec_from_file_location(
+            package_name,
+            PLUGIN_ROOT / "__init__.py",
+            submodule_search_locations=[str(PLUGIN_ROOT)],
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[package_name] = module
+        try:
+            spec.loader.exec_module(module)
+            gensokyo = sys.modules[f"{package_name}.gensokyo"]
+
+            async def fake_is_gensokyo_bot(_bot: object) -> bool:
+                return True
+
+            async def fake_upload_image(
+                _raw: bytes,
+                _config: object,
+            ) -> object:
+                return None
+
+            rows = [
+                [
+                    {
+                        "render_data": {"label": "经济"},
+                        "action": {"data": "/help 1"},
+                    }
+                ]
+            ]
+            with (
+                patch.object(gensokyo, "is_gensokyo_bot", fake_is_gensokyo_bot),
+                patch.object(gensokyo, "upload_image", fake_upload_image),
+                patch.object(
+                    gensokyo,
+                    "_persist_local_markdown_image",
+                    return_value=("file:///C:/temp/amia-help.png", 810, 540),
+                ),
+            ):
+                message = asyncio.run(
+                    gensokyo._render_card(
+                        SimpleNamespace(),
+                        b"rendered-image",
+                        title="帮助菜单",
+                        window=gensokyo.PageWindow(
+                            page=1,
+                            total_pages=1,
+                            start=0,
+                            end=1,
+                            valid=True,
+                        ),
+                        total=1,
+                        rows=rows,
+                        include_prefix=True,
+                    )
+                )
+
+            self.assertEqual([segment.type for segment in message], ["markdown"])
+            card = message[0].data["data"]
+            content = card["markdown"]["content"]
+            self.assertIn("file:///C:/temp/amia-help.png", content)
+            self.assertIn("#810px #540px", content)
+            self.assertEqual(
+                card["keyboard"]["content"]["rows"][0]["buttons"][0]["action"][
+                    "data"
+                ],
+                "/help 1",
+            )
         finally:
             for name in list(sys.modules):
                 if name == package_name or name.startswith(f"{package_name}."):

@@ -2,6 +2,24 @@
 
 本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **016**。
 
+## [未发布] - 2026-10-22
+
+本轮解决一次 `git stash pop` 遗留的冲突，并把两条并行演进的改动合成一致状态。
+
+### 新增
+
+- 「反馈提交」链接：`FEEDBACK_SUBMISSION_URL` 与 `render_feedback_link()`，出现在帮助前缀与 Gensokyo 卡片。
+
+### 调整
+
+- htmlrender 0.8 适配：改用 `render_template` 的新签名（重试用 `device_pixel_ratio=1.0`、`timeout_seconds=60.0`），不再使用已移除的 `shutdown_render` / `device_scale_factor` / `screenshot_timeout`；渲染失败时 `aclose()` 后清空共享 renderer 再重试，重试仍失败则保持清空；兼容 `RenderedImage.data` 与裸 bytes；图床不可用时先走本地 `file:///` 图片路径回退。
+- README 的 Gensokyo 小节补一条本地图片回退说明，与实现一致。
+
+### 修复
+
+- `config.py` / `gensokyo.py` / `README.md` / `tests/test_help.py` 共 9 处冲突标记清除（一律保留上游侧），插件恢复可导入，且未丢失 stash 侧独有的 htmlrender 0.8 适配。
+- 合并后 `python -m unittest discover -s tests` → `Ran 16 tests` / `OK`；`nb run` 实测 `Succeeded to load plugin "Amia-plugin-help"`。
+
 ## [016] - 2026-10-06
 
 本轮更新集中在帮助菜单的 Gensokyo Markdown/Keyboard 交互、普通 OneBot 回退链路、配置读取与图片渲染稳定性。

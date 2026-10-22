@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import os
 import re
 import sys
+import tempfile
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -41,6 +43,7 @@ MALFORMED_PAGE_PARTS = 3
 HTTP_SUCCESS_MIN = 200
 HTTP_SUCCESS_MAX = 300
 TEMPLATE_PATH = str(Path(__file__).parent / "templates")
+TEMPLATE_BASE_URL = (Path(TEMPLATE_PATH) / "help.html").resolve().as_uri()
 HIDDEN_HELP_FUNCTIONS = frozenset({"很忙"})
 _PAGE_ARGUMENT = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page\s+(?P<page>-?\d+)$")
 _PAGE_ARGUMENT_PREFIX = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page(?:\s+\S+)?$")
@@ -95,6 +98,7 @@ _RENDER_LOCK = asyncio.Lock()
 _UPLOAD_LOCK_STATE: list[asyncio.Lock | None] = [None]
 _VERSION_CACHE: dict[str, tuple[float, bool]] = {}
 _VERSION_CACHE_TTL = 300.0
+_LOCAL_MARKDOWN_IMAGE_ROOT = Path(tempfile.gettempdir()) / "amia-help-markdown"
 
 
 def parse_page_request(argument: str) -> PageRequest | None:
@@ -512,35 +516,65 @@ def collect_help_infos(plugins: Sequence[Any] | None = None) -> list[HelpInfo]:
     return infos
 
 
+def _rendered_image_bytes(rendered: Any) -> bytes:
+    """Accept htmlrender's ``RenderedImage`` and the byte result used by fakes."""
+
+    return bytes(getattr(rendered, "data", rendered))
+
+
+async def _reset_renderer(htmlrender: Any) -> None:
+    """Close and clear shared htmlrender state without masking render failures."""
+
+    try:
+        await htmlrender.get_default_application().aclose()
+    except Exception as reset_exc:  # noqa: BLE001 - cleanup must not mask rendering
+        logger.warning(
+            "Amia help htmlrender close failed during reset ({})",
+            type(reset_exc).__name__,
+        )
+    try:
+        htmlrender.set_default_application(None)
+    except Exception as reset_exc:  # noqa: BLE001 - cleanup must not mask rendering
+        logger.warning(
+            "Amia help htmlrender clear failed during reset ({})",
+            type(reset_exc).__name__,
+        )
+
+
 async def _render_template(**templates: Any) -> bytes:
-    """Render the local multi-page image template through htmlrender."""
+    """Render the local image template through the htmlrender 0.8 API."""
 
     from nonebot import require
 
     htmlrender = require("nonebot_plugin_htmlrender")
-    request = {
-        "template_name": "help.html",
-        "templates": templates,
-    }
     async with _RENDER_LOCK:
         try:
-            return await htmlrender.render_template(TEMPLATE_PATH, **request)
+            rendered = await htmlrender.render_template(
+                TEMPLATE_PATH,
+                template_name="help.html",
+                variables=templates,
+            )
+            return _rendered_image_bytes(rendered)
         except Exception as exc:  # noqa: BLE001 - renderer is an optional boundary
-            # A stale Chromium session and an oversized full-page screenshot both
-            # surface as the same generic Playwright protocol error.  Recreate the
-            # shared renderer and retry at 1x so a transient browser failure does
-            # not turn a valid help request into a text-only fallback.
+            # Recreate the shared renderer before retrying a stale browser session
+            # or an oversized full-page screenshot at a lower-cost raster setting.
             logger.warning(
                 "Amia help screenshot failed ({}); restarting htmlrender and retrying",
                 type(exc).__name__,
             )
-            await htmlrender.shutdown_render()
-            return await htmlrender.render_template(
-                TEMPLATE_PATH,
-                **request,
-                device_scale_factor=1.0,
-                screenshot_timeout=60_000,
-            )
+            await _reset_renderer(htmlrender)
+            try:
+                rendered = await htmlrender.render_template(
+                    TEMPLATE_PATH,
+                    template_name="help.html",
+                    variables=templates,
+                    device_pixel_ratio=1.0,
+                    timeout_seconds=60.0,
+                )
+            except Exception:
+                await _reset_renderer(htmlrender)
+                raise
+            return _rendered_image_bytes(rendered)
 
 
 def _template_function(item: Any) -> dict[str, str]:
@@ -722,35 +756,136 @@ async def upload_image(
         return uploaded
 
 
+def _persist_local_markdown_image(
+    raw: bytes,
+    config: MarkdownHelpConfig | None = None,
+) -> tuple[str, int, int] | None:
+    """Keep a local image available for Gensokyo's Markdown auto-upload.
+
+    The Gensokyo Markdown extension accepts ``file:///`` image references and
+    uploads them while handling the message.  This is the reliable fallback
+    when the optional ``uploadpicv2`` helper is unavailable: the image,
+    Markdown body, and keyboard can still travel in one message segment.
+    """
+
+    dimensions = _image_dimensions(raw)
+    if not raw or dimensions is None:
+        return None
+    config = config or markdown_help_config()
+    digest = sha256(raw).hexdigest()
+    path = _LOCAL_MARKDOWN_IMAGE_ROOT / f"{digest}.png"
+    temporary: Path | None = None
+    try:
+        _LOCAL_MARKDOWN_IMAGE_ROOT.mkdir(parents=True, exist_ok=True)
+        if not path.is_file() or path.stat().st_size != len(raw):
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=_LOCAL_MARKDOWN_IMAGE_ROOT,
+                prefix=f".{digest}.",
+                suffix=".tmp",
+                delete=False,
+            ) as handle:
+                temporary = Path(handle.name)
+                handle.write(raw)
+            os.replace(temporary, path)
+            temporary = None
+
+        # Keep the local fallback bounded without deleting a file that is
+        # still within the configured image cache lifetime.
+        cutoff = time.time() - max(60.0, float(config.image_cache_ttl_seconds))
+        for candidate in _LOCAL_MARKDOWN_IMAGE_ROOT.glob("*.png"):
+            try:
+                if candidate != path and candidate.stat().st_mtime < cutoff:
+                    candidate.unlink()
+            except OSError:
+                continue
+        return path.as_uri(), dimensions[0], dimensions[1]
+    except OSError as exc:
+        logger.warning(
+            "Amia help local Markdown image fallback failed: {}",
+            type(exc).__name__,
+        )
+        return None
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def _is_onebot(bot: Any) -> bool:
     return type(getattr(bot, "adapter", None)).__module__.startswith(
         "nonebot.adapters.onebot"
     )
 
 
+def _version_identifies_gensokyo(version: Any) -> bool:
+    """Accept both raw OneBot data and a full response envelope.
+
+    NoneBot's built-in OneBot adapter normally returns the response ``data``
+    object from ``call_api``.  A bridge or test adapter may instead expose the
+    complete ``{"data": {...}}`` envelope.  The old detector only inspected
+    the first shape, so a valid Gensokyo connection could incorrectly fall
+    back to the image-plus-command-hints message.
+    """
+
+    candidates: list[Any] = [version]
+    if isinstance(version, Mapping):
+        nested = version.get("data")
+        if isinstance(nested, Mapping):
+            candidates.append(nested)
+
+    version_text: list[str] = []
+    keys = (
+        "app_name",
+        "app",
+        "app_full_name",
+        "impl",
+        "version",
+        "app_version",
+        "protocol",
+        "protocol_version",
+    )
+    for candidate in candidates:
+        if isinstance(candidate, Mapping):
+            version_text.extend(str(candidate.get(key, "")) for key in keys)
+        elif candidate is not None:
+            version_text.append(str(candidate))
+    return "gensokyo" in " ".join(version_text).lower()
+
+
 async def is_gensokyo_bot(bot: Any) -> bool:
     config = markdown_help_config()
-    if config.mode == "off" or not _is_onebot(bot):
+    if config.mode == "off":
         return False
     if config.mode == "on":
+        # Explicit configuration is authoritative.  Some Gensokyo bridges
+        # expose a compatible Bot through a wrapper adapter whose Python
+        # module does not start with nonebot.adapters.onebot; that must not
+        # silently disable the requested Markdown/Keyboard path.
         return True
+    if not _is_onebot(bot):
+        return False
     bot_id = str(getattr(bot, "self_id", "unknown"))
     now = time.monotonic()
     cached = _VERSION_CACHE.get(bot_id)
-    if cached and now - cached[0] < _VERSION_CACHE_TTL:
-        return cached[1]
+    if cached and cached[1] and now - cached[0] < _VERSION_CACHE_TTL:
+        return True
     supported = False
     try:
-        version = await bot.call_api("get_version_info")
-        app_name = str(
-            version.get("app_name", version.get("app", ""))
-            if isinstance(version, Mapping)
-            else version
-        ).lower()
-        supported = "gensokyo" in app_name
+        version = await asyncio.wait_for(
+            bot.call_api("get_version_info"), timeout=2.0
+        )
+        supported = _version_identifies_gensokyo(version)
     except Exception:  # noqa: BLE001 - unsupported adapters use image fallback
         supported = False
-    _VERSION_CACHE[bot_id] = (now, supported)
+    if supported:
+        _VERSION_CACHE[bot_id] = (now, True)
+    else:
+        # A startup/API hiccup must not pin the help menu to fallback mode for
+        # the entire cache TTL.  The next /help can probe again.
+        _VERSION_CACHE.pop(bot_id, None)
     return supported
 
 
@@ -789,6 +924,29 @@ def _image_message(
     return Message(segments)
 
 
+def _build_markdown_card_message(
+    image: UploadedImage,
+    *,
+    title: str,
+    window: PageWindow,
+    total: int,
+    rows: list[list[dict[str, Any]]],
+) -> Message:
+    """Build one Markdown segment containing the image, copy, and keyboard."""
+
+    prefix_text = render_prefix_text(include_group=False)
+    prefix = f"{prefix_text}\n\n" if prefix_enabled() and prefix_text else ""
+    page_lines = _page_text(title, window, total).splitlines()
+    heading, metadata = page_lines[0], page_lines[1:]
+    markdown = (
+        f"{prefix}{heading}\n"
+        f"![帮助菜单 #{image.width}px #{image.height}px]({image.url})\n"
+        f"{chr(10).join(metadata)}"
+    )
+    payload = build_markdown_keyboard_payload(markdown, rows)
+    return Message([MessageSegment("markdown", {"data": payload})])
+
+
 async def _render_card(  # noqa: PLR0913
     bot: Any,
     raw: bytes,
@@ -809,21 +967,19 @@ async def _render_card(  # noqa: PLR0913
         )
     uploaded = await upload_image(raw, config)
     if uploaded is None:
-        return _image_message(
-            raw,
-            include_prefix=include_prefix,
-            button_fallback=button_fallback,
-        )
-    prefix_text = render_prefix_text(include_group=False)
-    prefix = f"{prefix_text}\n\n" if prefix_enabled() and prefix_text else ""
-    page_lines = _page_text(title, window, total).splitlines()
-    heading, metadata = page_lines[0], page_lines[1:]
-    markdown = (
-        f"{prefix}{heading}\n"
-        f"![帮助菜单 #{uploaded.width}px #{uploaded.height}px]({uploaded.url})\n"
-        f"{chr(10).join(metadata)}"
-    )
-    payload = build_markdown_keyboard_payload(markdown, rows)
+        local_image = _persist_local_markdown_image(raw, config)
+        if local_image is not None:
+            uploaded = UploadedImage(
+                url=local_image[0],
+                width=local_image[1],
+                height=local_image[2],
+            )
+        else:
+            return _image_message(
+                raw,
+                include_prefix=include_prefix,
+                button_fallback=button_fallback,
+            )
     logger.info(
         "Amia help Markdown card: title={} page={}/{} total={} buttons={}",
         title,
@@ -832,7 +988,13 @@ async def _render_card(  # noqa: PLR0913
         total,
         sum(len(row) for row in rows),
     )
-    return Message([MessageSegment("markdown", {"data": payload})])
+    return _build_markdown_card_message(
+        uploaded,
+        title=title,
+        window=window,
+        total=total,
+        rows=rows,
+    )
 
 
 def _invalid_page_message(request: HelpRequest, window: PageWindow) -> Message:
