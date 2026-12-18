@@ -25,17 +25,6 @@ from compat import (
     safe_local_media_path,
 )
 from config import MarkdownHelpConfig, render_prefix_text
-from menu import build_amiya_menu, collect_capabilities
-
-
-class CapabilityProvider:
-    def get_supported_capabilities(self) -> list[str]:
-        return ["zeta", "alpha", "alpha"]
-
-
-class Registry:
-    def get_capability_providers(self) -> dict[str, CapabilityProvider]:
-        return {"synthetic-r010": CapabilityProvider()}
 
 
 class Release010HelpTests(unittest.TestCase):
@@ -141,17 +130,7 @@ class Release010HelpTests(unittest.TestCase):
             degraded["message"]["markdown"]["content"],
         )
 
-    def test_capability_menu_and_pagination(self) -> None:
-        capabilities = collect_capabilities(Registry())
-        self.assertEqual(
-            capabilities,
-            [{"provider": "synthetic-r010", "capabilities": ["alpha", "zeta"]}],
-        )
-        self.assertEqual(
-            build_amiya_menu(capabilities)["plugins"][0]["id"],
-            "synthetic-r010",
-        )
-
+    def test_plugin_loads_and_pagination(self) -> None:
         import nonebot
 
         nonebot.init()
@@ -199,6 +178,12 @@ class Release010HelpTests(unittest.TestCase):
         prefix = render_prefix_text()
         self.assertNotIn("105 396 4431", prefix)
         self.assertIn("欢迎使用 Amia_晓山瑞希。", prefix)
+        # OW-4：绑定提示可整行省略（已绑定用户由调用侧传 False）。
+        self.assertIn("qbind", prefix)
+        self.assertNotIn(
+            "qbind",
+            render_prefix_text(include_binding_hint=False),
+        )
 
     def test_upload_config_has_safe_bounds(self) -> None:
         config = MarkdownHelpConfig(button_page_size=12)

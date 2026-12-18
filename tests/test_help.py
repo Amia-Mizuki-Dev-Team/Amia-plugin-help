@@ -79,8 +79,8 @@ class HelpTests(unittest.TestCase):
         sys.modules[package_name] = module
         try:
             spec.loader.exec_module(module)
-            self.assertEqual(module.mizuki_text_help.priority, 0)
-            self.assertTrue(module.mizuki_text_help.block)
+            self.assertEqual(module.image_help_menu.priority, 0)
+            self.assertTrue(module.image_help_menu.block)
             self.assertNotIn("nonebot_plugin_picmenu_next", sys.modules)
             self.assertNotIn("PICMENU", module.__dict__)
         finally:
@@ -121,8 +121,11 @@ class HelpTests(unittest.TestCase):
                 async def render_template(
                     self,
                     template_path: str,
+                    *,
                     template_name: str,
                     variables: object,
+                    device_pixel_ratio: float | None = None,
+                    timeout_seconds: float | None = None,
                     **kwargs: object,
                 ) -> bytes:
                     self.calls.append(
@@ -130,6 +133,8 @@ class HelpTests(unittest.TestCase):
                             "template_path": template_path,
                             "template_name": template_name,
                             "variables": variables,
+                            "device_pixel_ratio": device_pixel_ratio,
+                            "timeout_seconds": timeout_seconds,
                             **kwargs,
                         }
                     )
@@ -199,8 +204,11 @@ class HelpTests(unittest.TestCase):
                 async def render_template(
                     self,
                     template_path: str,
+                    *,
                     template_name: str,
                     variables: object,
+                    device_pixel_ratio: float | None = None,
+                    timeout_seconds: float | None = None,
                     **kwargs: object,
                 ) -> bytes:
                     self.calls.append(
@@ -208,6 +216,8 @@ class HelpTests(unittest.TestCase):
                             "template_path": template_path,
                             "template_name": template_name,
                             "variables": variables,
+                            "device_pixel_ratio": device_pixel_ratio,
+                            "timeout_seconds": timeout_seconds,
                             **kwargs,
                         }
                     )
@@ -566,7 +576,7 @@ class HelpTests(unittest.TestCase):
                 if name == package_name or name.startswith(f"{package_name}."):
                     sys.modules.pop(name, None)
 
-    def test_plugin_metadata_and_capability_entries_are_collected(self) -> None:
+    def test_plugin_metadata_entries_are_collected(self) -> None:
         import nonebot
         from nonebot.plugin import PluginMetadata
 
@@ -608,17 +618,18 @@ class HelpTests(unittest.TestCase):
             self.assertNotIn("nonebot_plugin_picmenu_next", sys.modules)
 
             hidden_plugin = SimpleNamespace(
-                name="busy",
-                module_name="busy",
+                name="selective",
+                module_name="selective",
                 metadata=PluginMetadata(
-                    name="Busy Plugin",
-                    description="忙碌功能",
-                    usage="很忙",
+                    name="Selective Plugin",
+                    description="条目级隐藏",
+                    usage="说明",
                     extra={
                         "menu_data": [
                             {
-                                "func": "很忙",
-                                "trigger_condition": "很忙",
+                                "func": "隐藏条目",
+                                "trigger_condition": "隐藏",
+                                "pmn_hidden": True,
                             },
                             {
                                 "func": "保留功能",
@@ -633,6 +644,42 @@ class HelpTests(unittest.TestCase):
                 [item["func"] for item in hidden_infos[0].pm_data],
                 ["保留功能"],
             )
+
+            # 插件级排除键双读：SPEC-9.2 逐字键 hide_from_menu 与旧键 menu_ignore。
+            for hidden_key in ("hide_from_menu", "menu_ignore"):
+                extra = {"menu_data": [{"func": "可见条目"}]}
+                extra[hidden_key] = True
+                excluded = SimpleNamespace(
+                    name="excluded",
+                    module_name="excluded",
+                    metadata=PluginMetadata(
+                        name="Excluded Plugin",
+                        description="排除",
+                        usage="说明",
+                        extra=extra,
+                    ),
+                )
+                self.assertEqual(
+                    gensokyo.collect_help_infos([excluded]),
+                    [],
+                    msg=f"排除键 {hidden_key} 未生效",
+                )
+
+            # T4 前置：本批 family 闸未上线，未带排除键与 menu_data 的插件仍走
+            # fallback 说明行，带 menu_data 的插件正常展示。
+            unmarked = SimpleNamespace(
+                name="unmarked",
+                module_name="unmarked",
+                metadata=PluginMetadata(
+                    name="无标记者",
+                    description="仅 description",
+                    usage="",
+                    extra={},
+                ),
+            )
+            unmarked_infos = gensokyo.collect_help_infos([unmarked])
+            self.assertEqual(len(unmarked_infos), 1)
+            self.assertEqual(unmarked_infos[0].pm_data[0]["func"], "插件说明")
         finally:
             for name in list(sys.modules):
                 if name == package_name or name.startswith(f"{package_name}."):

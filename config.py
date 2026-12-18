@@ -60,8 +60,12 @@ def render_feedback_link() -> str:
     return f"[反馈提交]({FEEDBACK_SUBMISSION_URL})"
 
 
-def render_prefix_text(*, include_group: bool = True) -> str:
-    """Render configurable prefix text, optionally including the group link."""
+def render_prefix_text(
+    *,
+    include_group: bool = True,
+    include_binding_hint: bool = True,
+) -> str:
+    """Render configurable prefix text; group links and the binding hint are opt-out."""
 
     prefix_text = _setting("AMIA_HELP_PREFIX_TEXT")
     lines = [prefix_text if prefix_text is not None else DEFAULT_PREFIX_TEXT]
@@ -72,12 +76,15 @@ def render_prefix_text(*, include_group: bool = True) -> str:
         lines.append(group_link)
         lines.append(render_active_messaging_link())
         lines.append(render_feedback_link())
-    qbind_value = _setting("AMIA_HELP_QBIND_TEXT")
-    qbind_text = (
-        qbind_value if qbind_value is not None else "使用前请先完成 qbind 绑定。"
-    ).strip()
-    if qbind_text:
-        lines.append(qbind_text)
+    if include_binding_hint:
+        qbind_value = _setting("AMIA_HELP_QBIND_TEXT")
+        qbind_text = (
+            qbind_value
+            if qbind_value is not None
+            else "未绑定用户请先发送 qbind 绑定"
+        ).strip()
+        if qbind_text:
+            lines.append(qbind_text)
     group_id = (_setting("AMIA_HELP_GROUP_ID") or "").strip()
     if group_id:
         lines.append(f"交流群：{group_id}")

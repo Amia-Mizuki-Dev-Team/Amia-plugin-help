@@ -13,17 +13,18 @@ from .gensokyo import (
     HelpRequest,
     parse_help_request,
     render_page_request,
+    should_show_binding_hint,
 )
 
 __plugin_meta__ = PluginMetadata(
-    name="Mizuki 文字帮助",
+    name="Amia 图片帮助",
     description="Amia 图片帮助总菜单，带动态分页按钮和插件功能详情",
     usage="/help",
     extra={
         # The help plugin describes the other plugins; it should not list itself.
-        "menu_ignore": True,
+        "hide_from_menu": True,
         "author": "Amia-Mizuki-Dev-Team",
-        "version": "016",
+        "version": "017",
         "pmn": {"markdown": True},
         "menu_data": [
             {
@@ -40,10 +41,10 @@ __plugin_meta__ = PluginMetadata(
 )
 
 
-# Keep this matcher before ordinary plugin commands.  It owns /help so the
-# image and its keyboard are emitted exactly once; pjskhelp keeps its separate
-# ``pjsk帮助`` entry point.
-mizuki_text_help = on_command(
+# This matcher owns the `/help` and `帮助` words: priority 0 and blocking, so
+# the image and its keyboard are emitted exactly once.  Other plugins keep
+# their own help entry points under their own command words.
+image_help_menu = on_command(
     "help",
     aliases={"帮助"},
     priority=0,
@@ -51,7 +52,7 @@ mizuki_text_help = on_command(
 )
 
 
-@mizuki_text_help.handle()
+@image_help_menu.handle()
 async def handle_help(
     matcher: Matcher,
     bot: Bot,
@@ -67,7 +68,9 @@ async def handle_help(
         message = await render_page_request(bot, event, request or HelpRequest())
     except Exception as exc:  # noqa: BLE001 - renderer is an optional runtime boundary
         logger.exception("Amia help image rendering failed: {}", type(exc).__name__)
-        fallback = render_prefix_text()
+        fallback = render_prefix_text(
+            include_binding_hint=should_show_binding_hint(bot, event)
+        )
         await matcher.finish(f"{fallback}\n图片帮助暂时不可用，请稍后重试。")
         return
     if message is None:

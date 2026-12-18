@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import inspect
 import os
 import re
-import sys
 import tempfile
 import time
 from collections import OrderedDict
@@ -34,7 +34,6 @@ from .config import (
     render_group_link,
     render_prefix_text,
 )
-from .menu import collect_capabilities
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 OFFICIAL_HELP_URL = "https://help.mizuki.top"
@@ -44,7 +43,6 @@ HTTP_SUCCESS_MIN = 200
 HTTP_SUCCESS_MAX = 300
 TEMPLATE_PATH = str(Path(__file__).parent / "templates")
 TEMPLATE_BASE_URL = (Path(TEMPLATE_PATH) / "help.html").resolve().as_uri()
-HIDDEN_HELP_FUNCTIONS = frozenset({"很忙"})
 _PAGE_ARGUMENT = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page\s+(?P<page>-?\d+)$")
 _PAGE_ARGUMENT_PREFIX = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page(?:\s+\S+)?$")
 _TARGET_ARGUMENT = re.compile(r"^(?P<plugin>\d+)(?:\s+(?P<function>\d+))?$")
@@ -196,13 +194,16 @@ def _button(
     data: str,
     *,
     enter: bool = True,
+    action_verb: str = "",
 ) -> dict[str, Any]:
     short_label = _short_label(label)
+    label_text = f"{action_verb}{short_label}" if action_verb else short_label
     return {
         "id": button_id,
         "render_data": {
-            "label": short_label,
-            "visited_label": short_label,
+            # 内容按钮 label 动词开头；点击后 visited_label 显示进行态。
+            "label": label_text,
+            "visited_label": "处理中…" if action_verb else label_text,
             "style": 0,
         },
         "action": {
@@ -248,7 +249,7 @@ def _navigation_buttons(
             )
         )
     if home_command is not None:
-        buttons.append(_button(f"nav-home-{window.page}", "帮助首页", home_command))
+        buttons.append(_button(f"nav-home-{window.page}", "回到首页", home_command))
     if window.page < window.total_pages:
         buttons.append(
             _button(
@@ -282,6 +283,7 @@ def build_index_keyboard(
             f"plugin-{index + 1}",
             _name(info, "name", "plugin_name"),
             _command(config, index + 1),
+            action_verb="查看",
         )
         for index, info in enumerate(infos[window.start : window.end], window.start)
     ]
@@ -311,6 +313,7 @@ def build_detail_keyboard(
             f"function-{plugin_index}-{index + 1}",
             _name(item, "func", "name"),
             _command(config, plugin_index, index + 1),
+            action_verb="查看",
         )
         for index, item in enumerate(functions[window.start : window.end], window.start)
     ]
@@ -336,7 +339,7 @@ def build_function_detail_keyboard(
                 "返回插件",
                 _command(config, info_index + 1),
             ),
-            _button("nav-home", "帮助首页", _command(config)),
+            _button("nav-home", "回到首页", _command(config)),
         ]
     )
 
@@ -376,8 +379,6 @@ def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, 
     condition = _text(
         _value(item, "trigger_condition", "condition", "command"),
     )
-    if name in HIDDEN_HELP_FUNCTIONS or condition in HIDDEN_HELP_FUNCTIONS:
-        return None
     brief = _text(
         _value(item, "brief_des", "description", "brief", "detail_des"),
     )
@@ -406,7 +407,8 @@ def _plugin_to_info(plugin: Any) -> HelpInfo | None:
     extra = getattr(metadata, "extra", None) if metadata is not None else None
     if not isinstance(extra, Mapping):
         extra = {}
-    if extra.get("menu_ignore"):
+    # SPEC-9.2 逐字键是 hide_from_menu；menu_ignore 保留读取以兼容第三方现行写法。
+    if extra.get("hide_from_menu") or extra.get("menu_ignore"):
         return None
     if module_name in {
         "nonebot_plugin_htmlrender",
@@ -479,39 +481,6 @@ def collect_help_infos(plugins: Sequence[Any] | None = None) -> list[HelpInfo]:
         if (info := _plugin_to_info(plugin)) is not None
     ]
 
-    # CapabilityProviders can describe services that do not have a standalone
-    # plugin metadata object.  Add those entries only when they are not already
-    # represented, keeping the menu deterministic and avoiding duplicates.
-    core = sys.modules.get("amia_core") or sys.modules.get("src.plugins.amia_core")
-    registry = getattr(core, "registry", None) if core is not None else None
-    known = {info.name.casefold() for info in infos}
-    for capability in collect_capabilities(registry):
-        provider = _text(capability.get("provider"), "能力")
-        if provider.casefold() in known:
-            continue
-        values = [
-            _text(value) for value in capability.get("capabilities", []) if _text(value)
-        ]
-        if not values:
-            continue
-        infos.append(
-            HelpInfo(
-                name=provider,
-                description="、".join(values[:4]),
-                pm_data=tuple(
-                    {
-                        "func": value,
-                        "name": value,
-                        "trigger_method": "能力",
-                        "trigger_condition": "",
-                        "brief_des": "已注册能力",
-                        "detail_des": "已由 Amia Core 注册。",
-                    }
-                    for value in values
-                ),
-                plugin_id=f"capability:{provider}",
-            )
-        )
     infos.sort(key=lambda info: (info.name.casefold(), info.plugin_id.casefold()))
     return infos
 
@@ -541,8 +510,29 @@ async def _reset_renderer(htmlrender: Any) -> None:
         )
 
 
+_RETRY_RENDER_DEFAULTS = {"device_pixel_ratio": 1.0, "timeout_seconds": 60.0}
+# 与 _UPLOAD_LOCK_STATE 同型的模块级状态槽：探测一次、结果缓存。
+_RETRY_RENDER_KWARGS_STATE: list[dict[str, float] | None] = [None]
+
+
+def _retry_render_kwargs(htmlrender: Any) -> dict[str, float]:
+    """探测 render_template 是否接受 0.8 专属截图参数，缓存到模块级状态槽。"""
+
+    if _RETRY_RENDER_KWARGS_STATE[0] is None:
+        try:
+            parameters = inspect.signature(htmlrender.render_template).parameters
+        except (TypeError, ValueError):
+            parameters = {}
+        _RETRY_RENDER_KWARGS_STATE[0] = {
+            name: value
+            for name, value in _RETRY_RENDER_DEFAULTS.items()
+            if name in parameters
+        }
+    return _RETRY_RENDER_KWARGS_STATE[0]
+
+
 async def _render_template(**templates: Any) -> bytes:
-    """Render the local image template through the htmlrender 0.8 API."""
+    """Render the local image template through the htmlrender template API."""
 
     from nonebot import require
 
@@ -568,8 +558,7 @@ async def _render_template(**templates: Any) -> bytes:
                     TEMPLATE_PATH,
                     template_name="help.html",
                     variables=templates,
-                    device_pixel_ratio=1.0,
-                    timeout_seconds=60.0,
+                    **_retry_render_kwargs(htmlrender),
                 )
             except Exception:
                 await _reset_renderer(htmlrender)
@@ -889,13 +878,33 @@ async def is_gensokyo_bot(bot: Any) -> bool:
     return supported
 
 
+def should_show_binding_hint(bot: Any, event: Any) -> bool:
+    """T6/OW-4：已绑定用户不再看到绑定提示；qbind 缺席或查询异常时保守显示。"""
+
+    try:
+        from nonebot import require
+
+        qbind = require("Amia-plugin-qbind")
+        user_id = getattr(event, "user_id", None)
+        self_id = getattr(bot, "self_id", None)
+        if user_id is None or self_id is None:
+            return True
+        return not bool(qbind.is_bound(str(user_id), str(self_id)))
+    except Exception:  # noqa: BLE001 - qbind is an optional display-side dependency
+        return True
+
+
 def _page_text(title: str, window: PageWindow, total: int) -> str:
     if total:
         start = window.start + 1
         end = window.end
         range_text = f"按钮 {start}-{end} / 共 {total} 项"
     else:
-        range_text = "当前没有可用条目"
+        # 空态口径：说明原因 + 给出下一步。
+        range_text = (
+            "当前没有可展示的条目：插件尚未登记菜单条目；"
+            "请等待插件更新后重新发送 /help"
+        )
     group_link = render_group_link()
     group_line = f"{group_link}\n" if group_link else ""
     return (
@@ -913,28 +922,37 @@ def _image_message(
     raw: bytes,
     *,
     include_prefix: bool = False,
+    include_binding_hint: bool = True,
     button_fallback: str = "",
 ) -> Message:
     segments: list[MessageSegment] = []
     if include_prefix and prefix_enabled():
-        segments.append(MessageSegment.text(f"{render_prefix_text()}\n"))
+        segments.append(
+            MessageSegment.text(
+                f"{render_prefix_text(include_binding_hint=include_binding_hint)}\n"
+            )
+        )
     segments.append(MessageSegment.image(raw))
     if button_fallback:
         segments.append(MessageSegment.text(f"\n\n{button_fallback}"))
     return Message(segments)
 
 
-def _build_markdown_card_message(
+def _build_markdown_card_message(  # noqa: PLR0913
     image: UploadedImage,
     *,
     title: str,
     window: PageWindow,
     total: int,
     rows: list[list[dict[str, Any]]],
+    include_binding_hint: bool = True,
 ) -> Message:
     """Build one Markdown segment containing the image, copy, and keyboard."""
 
-    prefix_text = render_prefix_text(include_group=False)
+    prefix_text = render_prefix_text(
+        include_group=False,
+        include_binding_hint=include_binding_hint,
+    )
     prefix = f"{prefix_text}\n\n" if prefix_enabled() and prefix_text else ""
     page_lines = _page_text(title, window, total).splitlines()
     heading, metadata = page_lines[0], page_lines[1:]
@@ -956,6 +974,7 @@ async def _render_card(  # noqa: PLR0913
     total: int,
     rows: list[list[dict[str, Any]]],
     include_prefix: bool = False,
+    include_binding_hint: bool = True,
 ) -> Message:
     config = markdown_help_config()
     button_fallback = build_button_fallback_text(rows)
@@ -963,6 +982,7 @@ async def _render_card(  # noqa: PLR0913
         return _image_message(
             raw,
             include_prefix=include_prefix,
+            include_binding_hint=include_binding_hint,
             button_fallback=button_fallback,
         )
     uploaded = await upload_image(raw, config)
@@ -978,6 +998,7 @@ async def _render_card(  # noqa: PLR0913
             return _image_message(
                 raw,
                 include_prefix=include_prefix,
+                include_binding_hint=include_binding_hint,
                 button_fallback=button_fallback,
             )
     logger.info(
@@ -994,6 +1015,7 @@ async def _render_card(  # noqa: PLR0913
         window=window,
         total=total,
         rows=rows,
+        include_binding_hint=include_binding_hint,
     )
 
 
@@ -1019,7 +1041,7 @@ async def render_page_request(  # noqa: PLR0911
 ) -> Message | None:
     """Render the requested index/detail page and its matching button rows."""
 
-    del event
+    include_binding_hint = should_show_binding_hint(bot, event)
     if isinstance(request, PageRequest):
         request = HelpRequest(
             plugin_index=int(request.plugin_index) if request.plugin_index else None,
@@ -1041,6 +1063,7 @@ async def render_page_request(  # noqa: PLR0911
             total=len(infos),
             rows=rows,
             include_prefix=True,
+            include_binding_hint=include_binding_hint,
         )
 
     info_index = request.plugin_index - 1
@@ -1060,6 +1083,7 @@ async def render_page_request(  # noqa: PLR0911
             window=rendered_window,
             total=len(functions),
             rows=rows,
+            include_binding_hint=include_binding_hint,
         )
 
     function_index = request.function_index - 1
@@ -1075,4 +1099,5 @@ async def render_page_request(  # noqa: PLR0911
         window=window,
         total=1,
         rows=rows,
+        include_binding_hint=include_binding_hint,
     )
