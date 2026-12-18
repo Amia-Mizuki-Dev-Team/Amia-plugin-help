@@ -1,6 +1,31 @@
 # 更新日志
 
-本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **016**。
+本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **017**。
+
+## [017] - 2026-12-19
+
+本轮为 help 仓自身清理（Plan06 T1 / T4 前置死代码 / T5 / T6 / T7）；生态闸门与菜单快照测试在后续独立提交。
+
+### 新增
+
+- 插件排除键 `hide_from_menu`（SPEC-9.2 逐字键），同时双读旧键 `menu_ignore` 兼容第三方现行写法。
+- qbind 绑定状态过滤：qbind 已装载且用户已绑定时，帮助前缀不再显示绑定提示；qbind 缺席或查询异常时按展示类降级保守显示。
+- htmlrender 渲染参数能力探测：运行时 `inspect.signature(render_template)` 探测一次并缓存，签名声明支持才在重试时传 `device_pixel_ratio` / `timeout_seconds`，不做版本字面量分支。
+- Gensokyo 内容按钮 label 动词开头（查看 <插件/功能>），`visited_label` 显示进行态；导航按钮「帮助首页」改名「回到首页」。
+- README 补首个 H2「规范遵循」声明段（spec-v1.2，四槽位 + 六字段例外清单）。
+
+### 调整
+
+- `__plugin_meta__.name`：`Mizuki 文字帮助` → `Amia 图片帮助`；入口 matcher 变量同步弃旧名。
+- 绑定提示默认文案改为 `未绑定用户请先发送 qbind 绑定`。
+- README 测试路径修正为 `src/Aima/Amia-plugin-help`；空态文案改为「原因 + 下一步」。
+- `compatibility.yml`：分页证据由硬计数改为机制描述；回填 htmlrender 实测结论（部署 venv 实装 0.6.7，包内无 `render_template`，出图路径当前走文本回退，待部署根升级或后续双 API 适配）。
+
+### 移除
+
+- `menu.py` 全文件与 `collect_capabilities` 调用点、CapabilityProvider 合并分支：外部菜单兼容层为死代码，能力合并分支只产出无触发词的重复条目；`tests/test_release010.py` 相关断言随之删除。
+- 硬编码隐藏名单「很忙」：全工作区没有任何插件注册该命令，名单本身即幽灵。
+- 「`pjsk帮助` 由独立 PJSK 帮助插件处理」注释与 README 行：工作区不存在该插件；README 指令节改为注明 `/help` 与 `帮助` 命令词归属。
 
 ## [未发布] - 2026-10-22
 

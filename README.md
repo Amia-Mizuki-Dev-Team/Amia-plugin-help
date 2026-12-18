@@ -1,10 +1,31 @@
 # Amia-plugin-help
 
-`Amia-plugin-help` 是 **Amia_晓山瑞希** 的统一帮助菜单插件。当前代码版本：**016**。
+`Amia-plugin-help` 是 **Amia_晓山瑞希** 的统一帮助菜单插件。当前代码版本：**017**。
 
-它直接读取 NoneBot 当前已加载插件的元数据，把 `PluginMetadata`、`extra.menu_data` 与 `amia-core` 的 `CapabilityProvider` 汇总为统一的帮助信息，并使用本地 HTML 模板生成图片菜单。
+它直接读取 NoneBot 当前已加载插件的元数据，把 `PluginMetadata` 与 `extra.menu_data` 汇总为统一的帮助信息，并使用本地 HTML 模板生成图片菜单。
 
 在 Gensokyo 环境中，插件会发送 **Markdown 图片 + 动态 Keyboard**；在 NapCat 或其他普通 OneBot v11 环境中，则自动回退为 **普通图片 + 可手动发送的命令提示**。
+
+## 规范遵循
+
+本插件遵循并依照 [Amia-Docs-Technical-Specifications](https://github.com/Amia-Mizuki-Dev-Team/Amia-Docs-Technical-Specifications/releases/tag/spec-v1.2) 进行构建。
+
+- 遵循级别：部分遵循（含例外）
+- 规范版本：spec-v1.2
+- 例外清单：SPEC-3.1, SPEC-3.2, SPEC-4.5, SPEC-3.3, SPEC-9.2
+- 最后核对日期：2026-12-19
+
+例外按 SPEC-13.4 过渡例外形态登记（条款 | 影响角色 | 收敛触发条件 | owner | 期限 | 状态）：
+
+- 生态共性：
+  - SPEC-3.1 | 组件仓库与依赖组件 | 生态目录命名整改批次完成重命名与全部调用点迁移 | owner: 生态治理 | 期限: 生态合规整改项目 | 状态: 过渡。仓名含大写与连字符，不符合目录名约束；全生态同形，重命名属破坏性变更。
+  - SPEC-3.2 | 组件维护者 | 治理确定 NoneBug / pytest 迁移方案 | owner: 生态治理 | 期限: 生态合规整改项目 | 状态: 过渡。`tests/` 以 Python 标准库 unittest 编写；部署 venv 无官方 nonebot.tests。
+  - SPEC-4.5 | 安装执行者 | 治理裁定依赖声明载体归属 | owner: 生态治理 | 期限: 生态合规整改项目 | 状态: 过渡。本仓无 `pyproject.toml` 与 `requirements.txt`；Python 依赖版本锁以部署根为准。
+- 本仓结构性偏离：
+  - SPEC-3.3 | 组件维护者 | 按职责拆分 `gensokyo.py` 的后续批次合入 | owner: help 维护者 | 期限: Plan06 后续轮 | 状态: 过渡。`gensokyo.py` 超过生产单文件行数上限；本批净删不增，拆分另案登记。
+  - SPEC-9.2 | 组件维护者与第三方插件 | 生态插件批次切到 `extra.menu_data` 后完成跨仓迁移 | owner: help 维护者 | 期限: Plan06 后续轮 | 状态: 过渡。本仓已改写 `hide_from_menu` 并双读旧键 `menu_ignore` 兼容第三方；单一文案来源随闸门轮收敛。
+
+其余不符合项随 Plan06 生态合规整改推进，不在本清单登记。
 
 ## 主要能力
 
@@ -14,9 +35,8 @@
 - 默认每页最多 12 项，Keyboard 每行最多 3 个按钮；
 - Gensokyo 支持 `uploadpicv2`、Markdown 图片与动态 Keyboard；
 - 非 Gensokyo OneBot 自动使用普通图片回退；
-- 支持 `amia-core` CapabilityProvider，把无独立 PluginMetadata 的能力也加入菜单；
 - PicMenu Next 不再是生产运行时依赖；
-- htmlrender/Playwright 截图失败时可自动重启 renderer 并重试；
+- htmlrender/Playwright 截图失败时可自动重启 renderer 并重试，重试截图参数按渲染器能力探测决定；
 - 配置同时支持系统环境变量与 NoneBot dotenv；
 - 图片上传带 TTL/LRU 风格缓存，降低重复上传开销。
 
@@ -30,7 +50,7 @@
 | `/help --page 2` | 打开帮助首页第 2 页 |
 | `/help 3 --page 2` | 打开第 3 个插件功能列表第 2 页 |
 
-`pjsk帮助` 不由本插件接管，仍由独立的 PJSK 帮助插件处理。
+`/help` 与 `帮助` 命令词归本插件所有（入口 matcher priority=0 且 block），其余插件的帮助页使用各自的命令词。
 
 ## 工作流程
 
@@ -38,7 +58,6 @@
 /help
   │
   ├─ 收集 PluginMetadata / extra.menu_data
-  ├─ 合并 amia-core CapabilityProvider
   ├─ 过滤不应展示的功能
   ├─ 计算分页与 Keyboard
   ├─ htmlrender 渲染本地帮助图片
@@ -64,11 +83,7 @@
 
 如果插件在 `PluginMetadata.extra["menu_data"]` 中声明功能信息，本插件会把它转换成插件功能列表和详情页。
 
-### amia-core CapabilityProvider
-
-如果 `amia-core` 已加载，本插件还会读取其 Capability registry。没有独立插件元数据、但已经注册到 Core 的能力也可以进入帮助菜单。
-
-单个可选 CapabilityProvider 发生异常时会被隔离，不会拖垮整个帮助页。
+如果插件声明 `PluginMetadata.extra["hide_from_menu"]`（SPEC-9.2 逐字键）或旧键 `menu_ignore`，本插件会跳过该插件，不在菜单中展示。
 
 ## Gensokyo 与回退策略
 
@@ -101,8 +116,9 @@
 
 1. 关闭共享 renderer；
 2. 重新创建浏览器会话；
-3. 使用 `device_pixel_ratio=1.0` 再试一次；
-4. 将截图超时设置为 60 秒。
+3. 重试时按渲染器能力探测结果传参：仅当 `render_template` 的签名声明支持
+   `device_pixel_ratio` / `timeout_seconds` 时才传入（`compatibility.yml` 记录实测结论）；
+4. 探测结果缓存于模块级，不做版本号字面量分支。
 
 模板中的首页卡片限制最大高度，标题最多显示两行，避免超长插件名导致整页布局失控。
 
@@ -116,7 +132,7 @@ AMIA_HELP_PREFIX_TEXT=欢迎使用 Amia_晓山瑞希。
 AMIA_HELP_DOCS_URL=
 AMIA_HELP_GROUP_URL=
 AMIA_HELP_GROUP_ID=
-AMIA_HELP_QBIND_TEXT=使用前请先完成 qbind 绑定。
+AMIA_HELP_QBIND_TEXT=未绑定用户请先发送 qbind 绑定
 AMIA_HELP_FOOTER_TEXT=Amia_晓山瑞希 Powered By HX-Wrdzgzs
 
 AMIA_HELP_MARKDOWN_MODE=auto
@@ -140,7 +156,7 @@ RENDER_BACKEND=playwright
 | `AMIA_HELP_DOCS_URL` | 空 | 外部帮助文档地址 |
 | `AMIA_HELP_GROUP_URL` | 空 | 官方群邀请链接 |
 | `AMIA_HELP_GROUP_ID` | 空 | 交流群号文本 |
-| `AMIA_HELP_QBIND_TEXT` | `使用前请先完成 qbind 绑定。` | qbind 提示 |
+| `AMIA_HELP_QBIND_TEXT` | `未绑定用户请先发送 qbind 绑定` | qbind 提示；已绑定用户不会看到该行（qbind 未装载或查询失败时保守显示） |
 | `AMIA_HELP_FOOTER_TEXT` | `Amia_晓山瑞希 Powered By HX-Wrdzgzs` | 图片页脚 |
 | `AMIA_HELP_MARKDOWN_MODE` | `auto` | `auto` 自动探测；`on` 强制启用；`off` 禁用 Gensokyo Markdown |
 | `AMIA_HELP_GENSOKYO_UPLOAD_URL` | `http://127.0.0.1:15630/uploadpicv2` | Gensokyo 图片上传接口 |
@@ -183,7 +199,6 @@ __init__.py          插件元数据、/help matcher 与顶层异常回退
 config.py            环境变量 / NoneBot dotenv 配置
 gensokyo.py          分页、渲染、上传、Gensokyo/普通 OneBot 消息适配
 compat.py            Markdown / Keyboard 兼容载荷
-menu.py              amia-core CapabilityProvider 聚合
 templates/help.html  本地帮助图片模板
 tests/               单元测试
 CHANGELOG.md         版本更新记录
@@ -191,12 +206,11 @@ CHANGELOG.md         版本更新记录
 
 ## 测试
 
-在 MizukiBot/Amia 项目环境中可执行：
+部署根（`D:\Nonebot\Wind`）环境下可执行：
 
 ```powershell
-& '.venv/Scripts/python.exe' -m unittest discover -s src/plugins/Amia-plugin-help/tests -v
-& '.venv/Scripts/python.exe' -m unittest discover -s src/plugins/pjskhelp/tests -v
-& '.venv/Scripts/python.exe' -m compileall -q src/plugins/Amia-plugin-help src/plugins/pjskhelp
+& '.venv/Scripts/python.exe' -m unittest discover -s src/Aima/Amia-plugin-help/tests -v
+& '.venv/Scripts/python.exe' -m compileall -q src/Aima/Amia-plugin-help
 ```
 
 测试覆盖包括：
@@ -210,7 +224,8 @@ CHANGELOG.md         版本更新记录
 - NoneBot dotenv 配置读取；
 - renderer 失败后的重启与重试；
 - 官方群链接位置与去重；
-- PJSK 帮助入口不被通用 `/help` 误捕获。
+- 插件排除键（`hide_from_menu` / `menu_ignore`）与条目级隐藏键；
+- 绑定提示行的整行开关。
 
 真实 QQ 客户端中的按钮行为、Playwright 浏览器环境和 Gensokyo 图床仍应在部署机进行集成验证。
 
@@ -218,8 +233,8 @@ CHANGELOG.md         版本更新记录
 
 完整更新记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
-当前 016 版本主要包含：Gensokyo Markdown 分页、动态 Keyboard、NapCat/普通 OneBot 回退、官方群链接配置、NoneBot dotenv 读取，以及 htmlrender 截图恢复机制。
+当前 017 版本主要包含：菜单死代码清理（外部菜单兼容层与能力合并分支）、排除键 `hide_from_menu` 双读、已绑定用户不再显示绑定提示、htmlrender 渲染参数能力探测，以及 Gensokyo 按钮动词标签与进行态。
 
 ## 代码核验与十月状态（2026-10-14）
 
-2026-10-03 至 10-06 的提交新增 Gensokyo Markdown 图片帮助分页，恢复动态图片菜单与 NapCat 普通图片回退，修复菜单按钮可见性、dotenv 配置读取，并加入可配置官方交流群链接。当前 `__init__.py` 的 PluginMetadata 版本为 **016**。文档中各命令、渲染行为应以 `gensokyo.py`、`menu.py` 与 `templates/help.html` 的当前实现为准，而不是旧 PicMenu Next 依赖。
+2026-10-03 至 10-06 的提交新增 Gensokyo Markdown 图片帮助分页，恢复动态图片菜单与 NapCat 普通图片回退，修复菜单按钮可见性、dotenv 配置读取，并加入可配置官方交流群链接。当前 `__init__.py` 的 PluginMetadata 版本为 **017**。文档中各命令、渲染行为应以 `gensokyo.py` 与 `templates/help.html` 的当前实现为准，而不是旧 PicMenu Next 依赖。
