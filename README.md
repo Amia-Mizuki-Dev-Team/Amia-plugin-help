@@ -79,6 +79,8 @@
 
 已加载插件的 `PluginMetadata.extra["menu_meta"]["family"]` 必须落在允许集内（环境变量 `AMIA_HELP_FAMILIES`，逗号分隔，默认 `amia`）才会进入菜单。未标记的插件整员不展示——包括旧的 usage/description 说明行回退；第三方插件与无命令的脚本目录因此自然出局。`menu_meta` 另约定 `group`（首页分组名，注册必填）与 `order` / `icon` / `channel_template`（预留位，当前渲染不消费）。
 
+`order` 为预留字段：当前没有任何消费方读取它，首页排序仍按名称 casefold，消费方批次另立。跨仓出现同一触发词是允许的：菜单按仓分页组织，不构成可见重复；重复判定口径为仓内 func 名唯一 + 跨仓 (group, func) 组合唯一，快照测试即按此口径断言。
+
 ### PluginMetadata
 
 普通插件通过 NoneBot 的 `PluginMetadata` 提供名称、描述、用法等信息。
