@@ -38,16 +38,19 @@ gensokyo:
 htmlrender:
   last_verified: "2026-12-19"
   installed_version: "0.6.7"
-  install_location: "D:\\Nonebot\\Wind\\.venv\\Lib\\site-packages"
+  install_location: "部署根 venv site-packages（盘符略，SPEC-12.2）"
   api_probe: >-
-    pip show + 包内函数清单实测：0.6.7 导出 template_to_pic / html_to_pic /
-    get_new_page 等，包内不存在 render_template、get_default_application、
-    set_default_application，也不存在 device_pixel_ratio / timeout_seconds 形参。
+    pip show + 包内函数面实测：0.6.7 导出 template_to_pic / html_to_pic /
+    template_to_html / get_new_page 等，出图入口存在（template_to_pic 返回 bytes）；
+    包内不存在 render_template、get_default_application、set_default_application，
+    也不存在 device_pixel_ratio / timeout_seconds 形参。
   code_adaptation: >-
-    gensokyo.py 重试路径已改为 inspect.signature 探测后条件传参（探测一次、
-    模块级缓存、禁版本字面量分支）；render_template 缺失时探测结果为空参数集。
+    gensokyo.py 出图入口按能力选择（getattr 探测，禁版本字面量分支）：有
+    render_template 走新 API（重试参数由 inspect 签名探测后条件传入）；
+    仅装 template_to_pic 时走旧入口并以 shutdown_browser 重启后重试一次；
+    两者皆无时抛出并由既有链路回退纯文本。
   consequence: >-
-    当前 venv 下 /help 出图调用抛 AttributeError，群端与频道端均先行命中
-    文本回退；恢复出图需升级 htmlrender>=0.8（部署根变更需另行授权）或将
-    双 API 适配排入后续批次。
-  live_smoke: "017 批未复跑实机出图（0.6.7 环境下必走回退，无新增证据可记）"
+    闸轮起群端出图在 0.6.7 下走 template_to_pic，文本回退逻辑保持；
+    新 API 路径的实机出图证据待部署机 smoke 复跑回填，升级 htmlrender>=0.8
+    属部署根变更，另行授权。
+  live_smoke: "018 批为自动化证据（unittest 分支覆盖）；实机出图复跑归 tester 轮"

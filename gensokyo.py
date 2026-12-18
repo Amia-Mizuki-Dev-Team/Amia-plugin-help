@@ -42,7 +42,6 @@ MALFORMED_PAGE_PARTS = 3
 HTTP_SUCCESS_MIN = 200
 HTTP_SUCCESS_MAX = 300
 TEMPLATE_PATH = str(Path(__file__).parent / "templates")
-TEMPLATE_BASE_URL = (Path(TEMPLATE_PATH) / "help.html").resolve().as_uri()
 _PAGE_ARGUMENT = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page\s+(?P<page>-?\d+)$")
 _PAGE_ARGUMENT_PREFIX = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page(?:\s+\S+)?$")
 _TARGET_ARGUMENT = re.compile(r"^(?P<plugin>\d+)(?:\s+(?P<function>\d+))?$")
@@ -494,6 +493,8 @@ def _rendered_image_bytes(rendered: Any) -> bytes:
 async def _reset_renderer(htmlrender: Any) -> None:
     """Close and clear shared htmlrender state without masking render failures."""
 
+    if getattr(htmlrender, "get_default_application", None) is None:
+        return
     try:
         await htmlrender.get_default_application().aclose()
     except Exception as reset_exc:  # noqa: BLE001 - cleanup must not mask rendering
@@ -532,37 +533,78 @@ def _retry_render_kwargs(htmlrender: Any) -> dict[str, float]:
 
 
 async def _render_template(**templates: Any) -> bytes:
-    """Render the local image template through the htmlrender template API."""
+    """Render the local image template through whichever htmlrender entry exists.
+
+    入口选择按能力探测而非版本字面量（SPEC-10.5）：优先 ``render_template``
+    （新版 API，重试用探测到的可选参数）；仅装旧版时走 ``template_to_pic``；
+    两者都没有则抛出，由调用方降级为文本回退。
+    """
 
     from nonebot import require
 
     htmlrender = require("nonebot_plugin_htmlrender")
-    async with _RENDER_LOCK:
-        try:
-            rendered = await htmlrender.render_template(
-                TEMPLATE_PATH,
-                template_name="help.html",
-                variables=templates,
-            )
-            return _rendered_image_bytes(rendered)
-        except Exception as exc:  # noqa: BLE001 - renderer is an optional boundary
-            # Recreate the shared renderer before retrying a stale browser session
-            # or an oversized full-page screenshot at a lower-cost raster setting.
-            logger.warning(
-                "Amia help screenshot failed ({}); restarting htmlrender and retrying",
-                type(exc).__name__,
-            )
-            await _reset_renderer(htmlrender)
+    render_template = getattr(htmlrender, "render_template", None)
+    if render_template is not None:
+        async with _RENDER_LOCK:
             try:
-                rendered = await htmlrender.render_template(
+                rendered = await render_template(
                     TEMPLATE_PATH,
                     template_name="help.html",
                     variables=templates,
-                    **_retry_render_kwargs(htmlrender),
                 )
-            except Exception:
+                return _rendered_image_bytes(rendered)
+            except Exception as exc:  # noqa: BLE001 - renderer is an optional boundary
+                # Recreate the shared renderer before retrying a stale browser session
+                # or an oversized full-page screenshot at a lower-cost raster setting.
+                logger.warning(
+                    "Amia help screenshot failed ({}); restarting htmlrender and retrying",
+                    type(exc).__name__,
+                )
                 await _reset_renderer(htmlrender)
-                raise
+                try:
+                    rendered = await render_template(
+                        TEMPLATE_PATH,
+                        template_name="help.html",
+                        variables=templates,
+                        **_retry_render_kwargs(htmlrender),
+                    )
+                except Exception:
+                    await _reset_renderer(htmlrender)
+                    raise
+                return _rendered_image_bytes(rendered)
+    template_to_pic = getattr(htmlrender, "template_to_pic", None)
+    if template_to_pic is not None:
+        return await _render_via_template_to_pic(htmlrender, template_to_pic, templates)
+    raise RuntimeError("htmlrender exposes no template rendering entry")  # noqa: TRY003
+
+
+async def _render_via_template_to_pic(
+    htmlrender: Any,
+    template_to_pic: Any,
+    templates: Mapping[str, Any],
+) -> bytes:
+    """0.6.x 出图入口：失败时重启浏览器重试一次，仍失败由调用方回退文本。"""
+
+    payload = dict(templates)
+    async with _RENDER_LOCK:
+        try:
+            rendered = await template_to_pic(TEMPLATE_PATH, "help.html", payload)
+            return _rendered_image_bytes(rendered)
+        except Exception as exc:  # noqa: BLE001 - renderer is an optional boundary
+            logger.warning(
+                "Amia help legacy screenshot failed ({}); restarting browser",
+                type(exc).__name__,
+            )
+            shutdown = getattr(htmlrender, "shutdown_browser", None)
+            if shutdown is not None:
+                try:
+                    await shutdown()
+                except Exception as reset_exc:  # noqa: BLE001 - cleanup must not mask
+                    logger.warning(
+                        "Amia help htmlrender browser close failed ({})",
+                        type(reset_exc).__name__,
+                    )
+            rendered = await template_to_pic(TEMPLATE_PATH, "help.html", payload)
             return _rendered_image_bytes(rendered)
 
 

@@ -110,11 +110,11 @@
 
 ## 图片渲染稳定性
 
-帮助图由 `nonebot-plugin-htmlrender` 使用 `templates/help.html` 渲染。
+帮助图由 `nonebot-plugin-htmlrender` 使用 `templates/help.html` 渲染。出图入口按已装渲染器的 API 面能力探测选择（新版 `render_template` / 旧版 `template_to_pic`，不依赖版本号），部署 venv 的实测结论见 `compatibility.yml`。
 
 当前实现对截图过程使用异步锁，避免共享 Chromium renderer 并发冲突。首次截图异常时会自动：
 
-1. 关闭共享 renderer；
+1. 关闭共享 renderer（旧版入口则为重启其自带浏览器）；
 2. 重新创建浏览器会话；
 3. 重试时按渲染器能力探测结果传参：仅当 `render_template` 的签名声明支持
    `device_pixel_ratio` / `timeout_seconds` 时才传入（`compatibility.yml` 记录实测结论）；

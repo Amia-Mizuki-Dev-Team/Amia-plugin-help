@@ -245,6 +245,84 @@ class HelpTests(unittest.TestCase):
                 if name == package_name or name.startswith(f"{package_name}."):
                     sys.modules.pop(name, None)
 
+    def test_renderer_uses_template_to_pic_when_render_template_absent(self) -> None:
+        import nonebot
+
+        nonebot.init()
+        package_name = "amia_help_legacy_render_test"
+        spec = importlib.util.spec_from_file_location(
+            package_name,
+            PLUGIN_ROOT / "__init__.py",
+            submodule_search_locations=[str(PLUGIN_ROOT)],
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[package_name] = module
+        try:
+            spec.loader.exec_module(module)
+            gensokyo = sys.modules[f"{package_name}.gensokyo"]
+
+            class LegacyHtmlRender:
+                def __init__(self) -> None:
+                    self.calls: list[tuple[str, str, dict[str, object]]] = []
+
+                async def template_to_pic(
+                    self,
+                    template_path: str,
+                    template_name: str,
+                    templates: dict[str, object],
+                ) -> bytes:
+                    self.calls.append((template_path, template_name, templates))
+                    if len(self.calls) == 1:
+                        raise RuntimeError
+                    return b"legacy-rendered"
+
+                async def shutdown_browser(self) -> None:
+                    return None
+
+            fake = LegacyHtmlRender()
+            with patch("nonebot.require", return_value=fake):
+                rendered = asyncio.run(
+                    gensokyo._render_template(mode="index", entries=[])
+                )
+            self.assertEqual(rendered, b"legacy-rendered")
+            self.assertEqual(len(fake.calls), 2)
+            self.assertEqual(fake.calls[1][0], gensokyo.TEMPLATE_PATH)
+            self.assertEqual(fake.calls[1][1], "help.html")
+            self.assertEqual(
+                fake.calls[1][2], {"mode": "index", "entries": []}
+            )
+        finally:
+            for name in list(sys.modules):
+                if name == package_name or name.startswith(f"{package_name}."):
+                    sys.modules.pop(name, None)
+
+    def test_renderer_raises_when_no_htmlrender_entry_exists(self) -> None:
+        import nonebot
+
+        nonebot.init()
+        package_name = "amia_help_no_render_entry_test"
+        spec = importlib.util.spec_from_file_location(
+            package_name,
+            PLUGIN_ROOT / "__init__.py",
+            submodule_search_locations=[str(PLUGIN_ROOT)],
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[package_name] = module
+        try:
+            spec.loader.exec_module(module)
+            gensokyo = sys.modules[f"{package_name}.gensokyo"]
+            with (
+                patch("nonebot.require", return_value=SimpleNamespace()),
+                self.assertRaises(RuntimeError),
+            ):
+                asyncio.run(gensokyo._render_template(mode="index", entries=[]))
+        finally:
+            for name in list(sys.modules):
+                if name == package_name or name.startswith(f"{package_name}."):
+                    sys.modules.pop(name, None)
+
     def test_gensokyo_probe_accepts_both_response_shapes_and_retries(self) -> None:
         import nonebot
 
