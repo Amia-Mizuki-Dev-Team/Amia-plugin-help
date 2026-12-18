@@ -1,6 +1,6 @@
 # Amia-plugin-help
 
-`Amia-plugin-help` 是 **Amia_晓山瑞希** 的统一帮助菜单插件。当前代码版本：**017**。
+`Amia-plugin-help` 是 **Amia_晓山瑞希** 的统一帮助菜单插件。当前代码版本：**018**。
 
 它直接读取 NoneBot 当前已加载插件的元数据，把 `PluginMetadata` 与 `extra.menu_data` 汇总为统一的帮助信息，并使用本地 HTML 模板生成图片菜单。
 
@@ -29,7 +29,7 @@
 
 ## 主要能力
 
-- 自动聚合已加载插件，不需要维护一份独立的静态菜单；
+- 按生态标记（`extra.menu_meta.family`）聚合已加载插件，不需要维护一份独立的静态菜单；
 - 首页 → 插件详情 → 功能详情三级导航；
 - 首页和插件详情均支持分页；
 - 默认每页最多 12 项，Keyboard 每行最多 3 个按钮；
@@ -73,7 +73,11 @@
 
 ## 帮助数据来源
 
-插件按当前运行时状态生成帮助内容。
+插件按当前运行时状态生成帮助内容，并且只展示自家生态登记的插件。
+
+### extra.menu_meta（生态闸）
+
+已加载插件的 `PluginMetadata.extra["menu_meta"]["family"]` 必须落在允许集内（环境变量 `AMIA_HELP_FAMILIES`，逗号分隔，默认 `amia`）才会进入菜单。未标记的插件整员不展示——包括旧的 usage/description 说明行回退；第三方插件与无命令的脚本目录因此自然出局。`menu_meta` 另约定 `group`（首页分组名，注册必填）与 `order` / `icon` / `channel_template`（预留位，当前渲染不消费）。
 
 ### PluginMetadata
 
@@ -81,7 +85,7 @@
 
 ### extra.menu_data
 
-如果插件在 `PluginMetadata.extra["menu_data"]` 中声明功能信息，本插件会把它转换成插件功能列表和详情页。
+如果插件在 `PluginMetadata.extra["menu_data"]` 中声明功能信息，本插件会把它转换成插件功能列表和详情页。带生态标记但未注册 `menu_data` 的插件仍保留一行说明回退，保证自家插件不缺席。
 
 如果插件声明 `PluginMetadata.extra["hide_from_menu"]`（SPEC-9.2 逐字键）或旧键 `menu_ignore`，本插件会跳过该插件，不在菜单中展示。
 
@@ -143,6 +147,7 @@ AMIA_HELP_IMAGE_CACHE_TTL_SECONDS=3600
 AMIA_HELP_IMAGE_CACHE_MAX_ENTRIES=64
 AMIA_HELP_BUTTON_PAGE_SIZE=12
 AMIA_HELP_BUTTON_COMMAND_PREFIX=/
+AMIA_HELP_FAMILIES=amia
 
 RENDER_BACKEND=playwright
 ```
@@ -166,6 +171,7 @@ RENDER_BACKEND=playwright
 | `AMIA_HELP_IMAGE_CACHE_MAX_ENTRIES` | `64` | 缓存最大条目数，最大限制 64 |
 | `AMIA_HELP_BUTTON_PAGE_SIZE` | `12` | 每页按钮数量，范围 1–12 |
 | `AMIA_HELP_BUTTON_COMMAND_PREFIX` | `/` | Keyboard 生成命令使用的前缀 |
+| `AMIA_HELP_FAMILIES` | `amia` | 允许进入菜单的生态族标记，逗号分隔 |
 
 所有这些设置都会优先读取进程环境变量；若未设置，再读取 NoneBot driver 的 dotenv 配置。
 
@@ -225,6 +231,8 @@ CHANGELOG.md         版本更新记录
 - renderer 失败后的重启与重试；
 - 官方群链接位置与去重；
 - 插件排除键（`hide_from_menu` / `menu_ignore`）与条目级隐藏键；
+- 生态闸：带标记展示、未标记（含说明行回退）与外族标记不展示、env 放行；
+- 九仓命令面/菜单词 AST 快照（覆盖、幽灵、重复三组断言）；
 - 绑定提示行的整行开关。
 
 真实 QQ 客户端中的按钮行为、Playwright 浏览器环境和 Gensokyo 图床仍应在部署机进行集成验证。
@@ -233,8 +241,8 @@ CHANGELOG.md         版本更新记录
 
 完整更新记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
-当前 017 版本主要包含：菜单死代码清理（外部菜单兼容层与能力合并分支）、排除键 `hide_from_menu` 双读、已绑定用户不再显示绑定提示、htmlrender 渲染参数能力探测，以及 Gensokyo 按钮动词标签与进行态。
+当前 018 版本主要包含：生态闸 `extra.menu_meta.family`（`AMIA_HELP_FAMILIES`，未标记与说明行回退一律出局）、菜单快照测试、htmlrender 按能力选出图入口（0.6.7 走 `template_to_pic`），以及清理批（017）的全部改动。
 
 ## 代码核验与十月状态（2026-10-14）
 
-2026-10-03 至 10-06 的提交新增 Gensokyo Markdown 图片帮助分页，恢复动态图片菜单与 NapCat 普通图片回退，修复菜单按钮可见性、dotenv 配置读取，并加入可配置官方交流群链接。当前 `__init__.py` 的 PluginMetadata 版本为 **017**。文档中各命令、渲染行为应以 `gensokyo.py` 与 `templates/help.html` 的当前实现为准，而不是旧 PicMenu Next 依赖。
+2026-10-03 至 10-06 的提交新增 Gensokyo Markdown 图片帮助分页，恢复动态图片菜单与 NapCat 普通图片回退，修复菜单按钮可见性、dotenv 配置读取，并加入可配置官方交流群链接。文档中各命令、渲染行为应以 `gensokyo.py` 与 `templates/help.html` 的当前实现为准，而不是旧 PicMenu Next 依赖。当前 PluginMetadata 版本为 **018**。

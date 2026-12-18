@@ -679,6 +679,7 @@ class HelpTests(unittest.TestCase):
                     description="经济功能",
                     usage="签到\n商城",
                     extra={
+                        "menu_meta": {"family": "amia", "group": "经济"},
                         "menu_data": [
                             {
                                 "func": "签到",
@@ -703,6 +704,7 @@ class HelpTests(unittest.TestCase):
                     description="条目级隐藏",
                     usage="说明",
                     extra={
+                        "menu_meta": {"family": "amia", "group": "测试"},
                         "menu_data": [
                             {
                                 "func": "隐藏条目",
@@ -725,7 +727,10 @@ class HelpTests(unittest.TestCase):
 
             # 插件级排除键双读：SPEC-9.2 逐字键 hide_from_menu 与旧键 menu_ignore。
             for hidden_key in ("hide_from_menu", "menu_ignore"):
-                extra = {"menu_data": [{"func": "可见条目"}]}
+                extra = {
+                    "menu_meta": {"family": "amia", "group": "测试"},
+                    "menu_data": [{"func": "可见条目"}],
+                }
                 extra[hidden_key] = True
                 excluded = SimpleNamespace(
                     name="excluded",
@@ -743,8 +748,8 @@ class HelpTests(unittest.TestCase):
                     msg=f"排除键 {hidden_key} 未生效",
                 )
 
-            # T4 前置：本批 family 闸未上线，未带排除键与 menu_data 的插件仍走
-            # fallback 说明行，带 menu_data 的插件正常展示。
+            # 闸已上线（T3）：未带 menu_meta 的插件整员出局，含说明行 fallback；
+            # 带生态标但未注册 menu_data 的自家插件仍保留一行说明 fallback。
             unmarked = SimpleNamespace(
                 name="unmarked",
                 module_name="unmarked",
@@ -755,9 +760,20 @@ class HelpTests(unittest.TestCase):
                     extra={},
                 ),
             )
-            unmarked_infos = gensokyo.collect_help_infos([unmarked])
-            self.assertEqual(len(unmarked_infos), 1)
-            self.assertEqual(unmarked_infos[0].pm_data[0]["func"], "插件说明")
+            self.assertEqual(gensokyo.collect_help_infos([unmarked]), [])
+            marked_bare = SimpleNamespace(
+                name="amia-bare",
+                module_name="amia_bare",
+                metadata=PluginMetadata(
+                    name="有标无条目",
+                    description="有生态标记、未注册条目",
+                    usage="首行说明",
+                    extra={"menu_meta": {"family": "amia", "group": "测试"}},
+                ),
+            )
+            bare_infos = gensokyo.collect_help_infos([marked_bare])
+            self.assertEqual(len(bare_infos), 1)
+            self.assertEqual(bare_infos[0].pm_data[0]["func"], "插件说明")
         finally:
             for name in list(sys.modules):
                 if name == package_name or name.startswith(f"{package_name}."):

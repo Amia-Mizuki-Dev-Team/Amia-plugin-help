@@ -15,12 +15,18 @@ skipTest（单仓运行不误红）。断言组：
 from __future__ import annotations
 
 import ast
+import importlib.util
+import os
 import re
+import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 AIMA = Path(__file__).resolve().parents[2]  # = src/Aima
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]  # = Amia-plugin-help
 
 REPOS: dict[str, str] = {
     "Amia-plugin-maimaidx": "Amia-plugin-maimaidx",
@@ -118,7 +124,8 @@ def _read_menu(extra: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 
 def _callable_name(func: ast.expr) -> str:
-    return getattr(func, "attr", None) or (func.id if isinstance(func, ast.Name) else "")
+    attr = getattr(func, "attr", None)
+    return attr or (func.id if isinstance(func, ast.Name) else "")
 
 
 def _command_literals(node: ast.Call) -> set[str]:
@@ -190,9 +197,9 @@ def _repo_view(repo: str) -> dict[str, Any]:
     words: set[str] = set()
     for entry in entries:
         for piece in re.split(r"\s*/\s*", str(entry.get("trigger_condition") or "")):
-            piece = piece.strip()
-            if piece:
-                words.add(piece)
+            token = piece.strip()
+            if token:
+                words.add(token)
     commands, _ = _scan_commands(
         root, EXCLUDED_COMMAND_FILES.get(repo, set())
     )
@@ -278,6 +285,93 @@ class MenuSnapshotTests(unittest.TestCase):
                     msg=f"(group, func) 跨仓重复：{key}",
                 )
                 seen_funcs[key] = repo
+
+
+class GateBehaviorTests(unittest.TestCase):
+    """闸行为单测（设计 §6(e) 进程内面）：合成加载 help 包并喂假插件。
+
+    即闸提交前跑过的合成冒烟三断言：带标记展示 / 不带标记不展示 /
+    第三方假 family 不展示（且 env 放行后可见）。
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import nonebot
+
+        nonebot.init()
+        cls.package_name = "amia_help_gate_test"
+        spec = importlib.util.spec_from_file_location(
+            cls.package_name,
+            PLUGIN_ROOT / "__init__.py",
+            submodule_search_locations=[str(PLUGIN_ROOT)],
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[cls.package_name] = module
+        spec.loader.exec_module(module)
+        cls.gensokyo = sys.modules[f"{cls.package_name}.gensokyo"]
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        for name in list(sys.modules):
+            if name == cls.package_name or name.startswith(cls.package_name + "."):
+                sys.modules.pop(name, None)
+
+    def _plugin(self, plugin_id: str, extra: dict[str, Any]) -> SimpleNamespace:
+        from nonebot.plugin import PluginMetadata
+
+        return SimpleNamespace(
+            name=plugin_id,
+            module_name=plugin_id,
+            metadata=PluginMetadata(
+                name=f"插件 {plugin_id}",
+                description="说明",
+                usage="首行说明",
+                extra=extra,
+            ),
+        )
+
+    def test_marked_plugin_shows_and_button_labels_use_verb_prefix(self) -> None:
+        marked = self._plugin(
+            "marked",
+            {
+                "menu_meta": {"family": "amia", "group": "测试"},
+                "menu_data": [
+                    {"func": "测试面板", "trigger_condition": "测试面板"},
+                ],
+            },
+        )
+        infos = self.gensokyo.collect_help_infos([marked])
+        self.assertEqual([info.name for info in infos], ["插件 marked"])
+        rows, _ = self.gensokyo.build_index_keyboard(infos, 1)
+        first = rows[0][0]["render_data"]["label"]
+        self.assertTrue(first.startswith("查看"), msg=f"按钮 label={first!r}")
+
+    def test_unmarked_plugin_is_hidden_including_fallback_line(self) -> None:
+        # 脚本假插件形态（GH-2 口径）：有 metadata、无 menu_meta、带裸 menu_data。
+        unmarked = self._plugin("unmarked", {"menu_data": [{"func": "裸条目"}]})
+        bare = SimpleNamespace(
+            name="pjsk_card",
+            module_name="pjsk_card",
+            metadata=None,
+        )
+        infos = self.gensokyo.collect_help_infos([unmarked, bare])
+        self.assertEqual(infos, [])
+
+    def test_foreign_family_plugin_is_hidden_until_env_allows_it(self) -> None:
+        foreign = self._plugin(
+            "third-party",
+            {
+                "menu_meta": {"family": "picmenu", "group": "其他"},
+                "menu_data": [{"func": "菜单", "trigger_condition": "菜单"}],
+            },
+        )
+        self.assertEqual(self.gensokyo.collect_help_infos([foreign]), [])
+        with patch.dict(
+            os.environ, {"AMIA_HELP_FAMILIES": "amia, picmenu"}, clear=False
+        ):
+            infos = self.gensokyo.collect_help_infos([foreign])
+        self.assertEqual([info.name for info in infos], ["插件 third-party"])
 
 
 if __name__ == "__main__":

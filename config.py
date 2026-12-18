@@ -91,6 +91,15 @@ def render_prefix_text(
     return "\n".join(lines)
 
 
+def allowed_families() -> frozenset[str]:
+    """允许进入统一菜单的生态族标记（SPEC-3.11 单一声明点，逗号分隔）。"""
+
+    raw = _setting("AMIA_HELP_FAMILIES") or "amia"
+    return frozenset(
+        item for entry in raw.split(",") if (item := entry.strip().casefold())
+    )
+
+
 def render_footer_text() -> str:
     """Return the footer rendered into every generated help image."""
 

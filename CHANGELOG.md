@@ -1,6 +1,27 @@
 # 更新日志
 
-本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **017**。
+本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **018**。
+
+## [018] - 2026-12-19
+
+本轮为 Plan06 闸轮：生态闸上线、菜单快照测试、htmlrender 出图入口按能力选择。闸为独立提交，回滚仅需 revert 该提交。
+
+### 新增
+
+- 生态 family 闸：collect 只聚合 `extra.menu_meta.family` ∈ `AMIA_HELP_FAMILIES`（逗号分隔，默认 `amia`）的插件；未标记插件连同说明行回退一律不展示，脚本假插件与第三方抢词插件（含 PicMenu 的「发送『帮助』」引导）就此出局。
+- `tests/test_menu_snapshot.py`：AST 静态扫九仓 on_command 主名+别名 vs menu_data 登记词，断言组 =（a）family/group 注册、（b）覆盖率（coach/maimaidx 走正则入口白名单豁免）、（c）幽灵=0（词面剥正则转义）、（d）重复=0（同仓 func 唯一 + 跨仓 group/func 组合唯一）；目录缺失自动跳过；maimaidx 死模块 `mai_theme.py` 排除。
+- 闸行为单测（合成加载 + 假插件三断言）：带标记展示、不带标记不展示、外族标记不展示且 env 放行后可见；快照比对按「查看 」按钮 label 前缀口径。
+- htmlrender 出图入口按能力探测选择（无版本字面量）：新版走 `render_template`（重试参数由签名探测决定），仅装 0.6.x 时走 `template_to_pic` 并以 `shutdown_browser` 重启后重试一次；两者皆无保持文本回退。
+
+### 调整
+
+- 说明行回退仅保留给带生态标记但未注册 menu_data 的自家插件。
+- 删除未被引用的 `TEMPLATE_BASE_URL` 常量；`_reset_renderer` 对无该 API 的旧版安装直接跳过。
+- README/`compatibility.yml` 回填闸轮与 htmlrender 实测结论（部署 venv 0.6.7 有 `template_to_pic` 出图入口；升级 ≥0.8 属部署根变更，待授权）。
+
+### 已知
+
+- `template_to_pic` 分支为自动化证据（单测），实机出图 smoke 归 tester 复跑；NapCat keyboard 回读未验证项继续挂账。
 
 ## [017] - 2026-12-19
 

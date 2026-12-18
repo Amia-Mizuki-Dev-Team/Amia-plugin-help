@@ -26,6 +26,7 @@ from nonebot.plugin import get_loaded_plugins
 from .compat import build_button_fallback_text, build_markdown_keyboard_payload
 from .config import (
     MarkdownHelpConfig,
+    allowed_families,
     markdown_help_config,
     prefix_enabled,
     render_active_messaging_link,
@@ -399,13 +400,20 @@ def _metadata_for_plugin(plugin: Any) -> Any | None:
     return getattr(getattr(plugin, "module", None), "__plugin_meta__", None)
 
 
-def _plugin_to_info(plugin: Any) -> HelpInfo | None:
+def _plugin_to_info(plugin: Any) -> HelpInfo | None:  # noqa: C901
     metadata = _metadata_for_plugin(plugin)
     plugin_id = _text(getattr(plugin, "id_", None) or getattr(plugin, "name", None))
     module_name = _text(getattr(plugin, "module_name", None))
     extra = getattr(metadata, "extra", None) if metadata is not None else None
     if not isinstance(extra, Mapping):
         extra = {}
+    # family 闸：只聚合 extra.menu_meta.family 在允许集内的插件；未标记插件
+    # （含说明行 fallback）一律不展示，第三方与脚本假插件由此自然出局。
+    menu_meta = extra.get("menu_meta")
+    if not isinstance(menu_meta, Mapping):
+        return None
+    if _text(menu_meta.get("family")).casefold() not in allowed_families():
+        return None
     # SPEC-9.2 逐字键是 hide_from_menu；menu_ignore 保留读取以兼容第三方现行写法。
     if extra.get("hide_from_menu") or extra.get("menu_ignore"):
         return None

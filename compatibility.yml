@@ -35,6 +35,16 @@ gensokyo:
   known_issues:
     - "NapCat get_msg 不回读可选 keyboard 字段，因此原生 QQ 键盘的客户端显示和点击仍未验证；按钮命令仅保留在 Keyboard action.data 与 unsupport_tips 字段中。"
     - "Playwright smoke 的 htmlrender filehost 控制台存在上游 start/onHasParentDirectory/addRow 警告，但模板图片已成功生成。"
+menu_gate:
+  last_verified: "2026-12-19"
+  mechanism: >-
+    collect_help_infos 只聚合 extra.menu_meta.family ∈ AMIA_HELP_FAMILIES
+    （逗号分隔，默认 amia）的插件；未标记插件连同说明行 fallback 一律不展示，
+    hide_from_menu / menu_ignore 双读保留在闸内。
+  evidence:
+    - "tests/test_menu_snapshot.py::GateBehaviorTests（带标记展示/不带不展示/外族不展示+env 放行）"
+    - "tests/test_menu_snapshot.py::MenuSnapshotTests（九仓覆盖/幽灵/重复断言组）"
+  rollback: "闸为单提交落地（feat(help): family gate…），revert 该提交即恢复闸前聚合面"
 htmlrender:
   last_verified: "2026-12-19"
   installed_version: "0.6.7"
