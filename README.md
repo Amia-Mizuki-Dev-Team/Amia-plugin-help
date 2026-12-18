@@ -206,7 +206,7 @@ CHANGELOG.md         版本更新记录
 
 ## 测试
 
-部署根（`D:\Nonebot\Wind`）环境下可执行：
+部署根环境下可执行（路径均为相对部署根）：
 
 ```powershell
 & '.venv/Scripts/python.exe' -m unittest discover -s src/Aima/Amia-plugin-help/tests -v
