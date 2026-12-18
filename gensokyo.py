@@ -557,7 +557,7 @@ async def _render_template(**templates: Any) -> bytes:
                 # Recreate the shared renderer before retrying a stale browser session
                 # or an oversized full-page screenshot at a lower-cost raster setting.
                 logger.warning(
-                    "Amia help screenshot failed ({}); restarting htmlrender and retrying",
+                    "Amia help screenshot failed ({}); restarting renderer",
                     type(exc).__name__,
                 )
                 await _reset_renderer(htmlrender)
