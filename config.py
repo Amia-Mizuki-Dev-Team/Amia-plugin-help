@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 DEFAULT_PREFIX_TEXT = "欢迎使用 Amia_晓山瑞希。"
 DEFAULT_FOOTER_TEXT = "Amia_晓山瑞希 Powered By HX-Wrdzgzs"
+DEFAULT_PERSONA_TEXT = "Amia_晓山瑞希 帮你找功能 (๑>ᴗ<๑)"
 DEFAULT_BUTTON_PAGE_SIZE = 12
 MAX_BUTTON_PAGE_SIZE = 12
 ACTIVE_MESSAGING_URL = "https://help.mizuki.top/active-messaging"
@@ -105,6 +106,13 @@ def render_footer_text() -> str:
 
     value = (_setting("AMIA_HELP_FOOTER_TEXT") or DEFAULT_FOOTER_TEXT).strip()
     return value or DEFAULT_FOOTER_TEXT
+
+
+def render_persona_text() -> str:
+    """菜单头部人设行（仅帮助菜单图使用；功能回执与错误文案保持平实）。"""
+
+    value = (_setting("AMIA_HELP_PERSONA_TEXT") or DEFAULT_PERSONA_TEXT).strip()
+    return value or DEFAULT_PERSONA_TEXT
 
 
 @dataclass(frozen=True, slots=True)

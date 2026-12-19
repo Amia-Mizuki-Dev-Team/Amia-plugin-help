@@ -33,6 +33,7 @@ from .config import (
     render_feedback_link,
     render_footer_text,
     render_group_link,
+    render_persona_text,
     render_prefix_text,
 )
 
@@ -369,6 +370,23 @@ def _usage_summary(usage: Any, description: Any = "") -> str:
     return ""
 
 
+WORDS_PREVIEW_LIMIT = 3
+_WORDS_SPLIT = re.compile(r"\s*/\s*")
+
+
+def _entry_words(item: Any, condition: str) -> tuple[str, ...]:
+    """schema v2 逐字键 `words`（数组）优先；旧条目按快照同口径切分斜杠词面。"""
+
+    raw = _value(item, "words", default=None)
+    if isinstance(raw, (str, bytes, bytearray)):
+        raw = [raw]
+    if isinstance(raw, Sequence):
+        words = tuple(str(word).strip() for word in raw if str(word).strip())
+        if words:
+            return words
+    return tuple(part.strip() for part in _WORDS_SPLIT.split(condition) if part.strip())
+
+
 def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, Any] | None:
     name = _text(_value(item, "func", "name", "title"), fallback)
     if not name:
@@ -380,7 +398,7 @@ def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, 
         _value(item, "trigger_condition", "condition", "command"),
     )
     brief = _text(
-        _value(item, "brief_des", "description", "brief", "detail_des"),
+        _value(item, "brief_des", "desc", "description", "brief", "detail_des"),
     )
     detail = _text(_value(item, "detail_des", "description", "brief_des"))
     return {
@@ -388,6 +406,9 @@ def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, 
         "name": name,
         "trigger_method": _text(_value(item, "trigger_method", "method")),
         "trigger_condition": condition,
+        "words": _entry_words(item, condition),
+        "human": _text(_value(item, "human")),
+        "emoji": _text(_value(item, "emoji")),
         "brief_des": brief,
         "detail_des": detail or brief,
     }
@@ -616,12 +637,49 @@ async def _render_via_template_to_pic(
             return _rendered_image_bytes(rendered)
 
 
-def _template_function(item: Any) -> dict[str, str]:
+def _words_line(words: Sequence[str]) -> str:
+    """「发送：A / B / C」小字行；超 3 词收拢为「等 N 种说法」。"""
+
+    if not words:
+        return ""
+    shown = " / ".join(words[:WORDS_PREVIEW_LIMIT])
+    if len(words) > WORDS_PREVIEW_LIMIT:
+        return f"发送：{shown} 等 {len(words)} 种说法"
+    return f"发送：{shown}"
+
+
+def _template_function(item: Any) -> dict[str, Any]:
+    words = _entry_words(item, _text(_value(item, "trigger_condition", "condition")))
     return {
         "name": _text(_value(item, "func", "name"), "插件说明"),
+        "emoji": _text(_value(item, "emoji")),
+        "human": _text(_value(item, "human")),
+        "desc": _text(_value(item, "desc", "brief_des", "description", "detail_des")),
+        "words_line": _words_line(words),
         "trigger_condition": _text(_value(item, "trigger_condition", "condition")),
         "description": _text(_value(item, "detail_des", "brief_des", "description")),
     }
+
+
+def _info_emoji(info: Any) -> str:
+    """分组行 emoji：取该插件首个带 emoji 的 menu_data 条目（无则不显示）。"""
+
+    for item in _value(info, "pm_data", default=()) or ():
+        emoji = _text(_value(item, "emoji"))
+        if emoji:
+            return emoji
+    return ""
+
+
+def _meta_line(window: PageWindow, total: int) -> str:
+    """页脚页码/按钮信息行，口径与 _page_text 一致。"""
+
+    if not total:
+        return ""
+    return (
+        f"第 {window.page} / {window.total_pages} 页 · "
+        f"本页 {window.start + 1}-{window.end} / 共 {total} 项"
+    )
 
 
 async def render_index_image(
@@ -638,12 +696,15 @@ async def render_index_image(
                 _value(info, "description"),
                 _value(info, "usage"),
             ),
+            "emoji": _info_emoji(info),
         }
         for index, info in enumerate(infos[window.start : window.end], window.start)
     ]
     return await _render_template(
         mode="index",
         title="帮助菜单",
+        persona_line=render_persona_text(),
+        meta_line=_meta_line(window, len(infos)),
         command_hint=f"{config.command_prefix}help 插件序号",
         entries=entries,
         functions=[],
@@ -666,6 +727,8 @@ async def render_detail_image(
         await _render_template(
             mode="detail",
             title=f"插件详情：{info.name}",
+            persona_line=render_persona_text(),
+            meta_line=_meta_line(window, len(functions)),
             command_hint="",
             entries=[],
             functions=entries,
@@ -683,6 +746,8 @@ async def render_function_detail_image(
     return await _render_template(
         mode="function",
         title=f"功能详情：{_name(function, 'func', 'name')}",
+        persona_line=render_persona_text(),
+        meta_line="",
         command_hint="",
         entries=[],
         functions=[_template_function(function)],

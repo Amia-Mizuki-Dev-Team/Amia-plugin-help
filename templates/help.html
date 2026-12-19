@@ -3,42 +3,55 @@
 <head>
   <meta charset="utf-8">
   <style>
-    /* plans/06 附注 token：OKLCH 冷蓝灰 hue 260 暗底、8px 间距系、≤2 字体族、对比度达标 */
+    /* 视觉规格：OKLCH 冷蓝灰 hue260、底色 oklch(17%)、8px 间距系、1280 容器、≤2 字体族 */
     :root {
+      --bg: oklch(17% 0.03 260);
       --ink: oklch(93% 0.01 260);
       --muted: oklch(74% 0.02 260);
-      --accent: oklch(74% 0.1 260);
-      --surface: oklch(32% 0.028 260);
-      --surface-strong: oklch(38% 0.03 260);
-      --line: oklch(56% 0.03 260 / .4);
+      --accent: oklch(76% 0.11 260);
+      --accent-dim: oklch(76% 0.11 260 / .45);
+      --surface: oklch(24% 0.032 260);
+      --surface-strong: oklch(30% 0.038 260);
+      --line: oklch(56% 0.03 260 / .35);
+      /* ≤2 字体族：Segoe UI Variable（CJK 由系统 sans 兜底）+ Cascadia Mono。 */
+      --font-ui: "Segoe UI Variable", sans-serif;
+      --font-mono: "Cascadia Mono", ui-monospace, monospace;
     }
 
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
     body {
-      width: 810px;
-      padding: 16px;
-      background: linear-gradient(160deg, oklch(21% 0.03 260) 0%, oklch(30% 0.05 260) 100%);
+      width: 1280px;
+      padding: 24px;
+      background:
+        radial-gradient(120% 90% at 50% 0%, oklch(23% 0.045 260) 0%, var(--bg) 60%);
       color: var(--ink);
-      font-family: "Microsoft YaHei", "HarmonyOS Sans SC", system-ui, sans-serif;
+      font-family: var(--font-ui);
     }
 
     .menu {
       overflow: hidden;
+      border: 1px solid var(--line);
       border-radius: 8px;
-      background: oklch(26% 0.03 260 / .85);
-      box-shadow: 0 8px 24px oklch(15% 0.04 260 / .5);
+      background: oklch(20% 0.032 260 / .9);
+      box-shadow: 0 8px 24px oklch(10% 0.04 260 / .6);
     }
 
     .header {
-      padding: 16px 24px;
+      padding: 24px 32px;
       background: var(--surface-strong);
       border-bottom: 1px solid var(--line);
     }
 
     h1, h2, h3, p { margin: 0; }
-    h1 { font-size: 26px; letter-spacing: .02em; }
-    h2 { font-size: 22px; }
+    h1 { font-size: 30px; letter-spacing: .02em; }
+    h2 { font-size: 24px; }
+    .persona {
+      margin-bottom: 8px;
+      color: var(--accent);
+      font-size: 15px;
+      letter-spacing: .01em;
+    }
     .hint {
       margin-top: 8px;
       color: var(--muted);
@@ -50,85 +63,105 @@
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
-      padding: 16px;
+      padding: 24px 32px;
     }
 
     .card {
       position: relative;
-      min-height: 88px;
-      max-height: 112px;
-      overflow: hidden;
-      padding: 12px;
+      min-height: 96px;
+      padding: 16px;
       border: 1px solid var(--line);
       border-radius: 8px;
-      background: linear-gradient(160deg, oklch(34% 0.03 260), oklch(30% 0.028 260));
-      box-shadow: 0 4px 12px oklch(16% 0.04 260 / .45);
+      background: var(--surface);
+      transition: transform .15s ease;
+    }
+
+    .card-head {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
     }
 
     .card h3 {
-      max-width: 86%;
-      font-size: 16px;
+      font-size: 17px;
       line-height: 1.25;
-      display: -webkit-box;
-      max-height: 40px;
       overflow-wrap: anywhere;
-      overflow: hidden;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
     }
 
     .card p {
       margin-top: 8px;
-      max-height: 38px;
+      max-height: 62px;
       overflow: hidden;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.45;
-    }
-
-    .number {
-      position: absolute;
-      right: 8px;
-      bottom: 3px;
-      color: oklch(74% 0.03 260 / .45);
-      font-size: 29px;
-      font-style: italic;
-      line-height: 1;
-    }
-
-    .number small {
-      font-size: 14px;
-      font-style: normal;
-    }
-
-    .detail-list { padding: 16px; }
-    .detail {
-      margin-bottom: 8px;
-      padding: 12px 16px;
-      border: 1px solid var(--line);
-      border-left: 4px solid var(--accent);
-      border-radius: 8px;
-      background: var(--surface);
-    }
-    .detail:last-child { margin-bottom: 0; }
-    .detail h3 { font-size: 17px; }
-    .detail .condition {
-      margin-top: 4px;
-      color: var(--accent);
-      font-family: Consolas, monospace;
-      font-size: 13px;
-      overflow-wrap: anywhere;
-    }
-    .detail .description {
-      margin-top: 8px;
       color: var(--muted);
       font-size: 13px;
       line-height: 1.5;
     }
 
+    .emoji { font-size: 18px; }
+    .card .emoji { font-size: 20px; }
+
+    .number {
+      position: absolute;
+      right: 16px;
+      bottom: 8px;
+      color: var(--accent-dim);
+      font-family: var(--font-mono);
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .number small { font-size: 12px; }
+
+    .detail-list { padding: 24px 32px; }
+
+    .entry {
+      margin-bottom: 8px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .entry:last-child { margin-bottom: 0; }
+
+    .entry-head {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .entry h3 { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+
+    .human {
+      margin-top: 8px;
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+
+    .words {
+      margin-top: 8px;
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .description {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
     .empty {
-      margin: 16px;
+      margin: 24px 32px;
       padding: 24px;
+      border: 1px dashed var(--line);
       border-radius: 8px;
       background: var(--surface);
       color: var(--muted);
@@ -136,16 +169,29 @@
     }
 
     .footer {
-      padding: 0 24px 16px;
+      display: flex;
+      gap: 16px;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0 32px 24px;
       color: var(--muted);
       font-size: 12px;
-      text-align: right;
+    }
+
+    .footer .page { font-family: var(--font-mono); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
     }
   </style>
 </head>
 <body>
   <main class="menu">
     <header class="header">
+      {% if persona_line %}<p class="persona">{{ persona_line }}</p>{% endif %}
       {% if mode == "index" %}
       <h1>机器人帮助菜单</h1>
       <p class="hint">发送 <b>{{ command_hint }}</b> 获取插件、功能或分页信息</p>
@@ -163,7 +209,10 @@
       <section class="grid">
         {% for item in entries %}
         <article class="card">
-          <h3>{{ item.name }}</h3>
+          <div class="card-head">
+            {% if item.emoji %}<span class="emoji">{{ item.emoji }}</span>{% endif %}
+            <h3>{{ item.name }}</h3>
+          </div>
           {% if item.description %}<p>{{ item.description }}</p>{% endif %}
           <span class="number"><small>No.</small>{{ item.index }}</span>
         </article>
@@ -176,10 +225,16 @@
       {% if functions %}
       <section class="detail-list">
         {% for item in functions %}
-        <article class="detail">
-          <h3>{{ item.name }}</h3>
-          {% if item.trigger_condition %}<p class="condition">{{ item.trigger_condition }}</p>{% endif %}
-          {% if item.description %}<p class="description">{{ item.description }}</p>{% endif %}
+        <article class="entry">
+          <div class="entry-head">
+            {% if item.emoji %}<span class="emoji">{{ item.emoji }}</span>{% endif %}
+            <h3>{{ item.name }}</h3>
+          </div>
+          {% if item.human or item.desc %}
+          <p class="human">{% if item.human %}{{ item.human }}{% else %}{{ item.desc }}{% endif %}</p>
+          {% endif %}
+          {% if item.words_line %}<p class="words">{{ item.words_line }}</p>{% endif %}
+          {% if mode == "function" and item.description %}<p class="description">{{ item.description }}</p>{% endif %}
         </article>
         {% endfor %}
       </section>
@@ -188,7 +243,10 @@
       {% endif %}
     {% endif %}
 
-    <footer class="footer">{{ footer_text }}</footer>
+    <footer class="footer">
+      <span class="sign">{{ footer_text }}</span>
+      {% if meta_line %}<span class="page">{{ meta_line }}</span>{% endif %}
+    </footer>
   </main>
 </body>
 </html>
