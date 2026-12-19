@@ -358,7 +358,9 @@ def _value(value: Any, *attributes: str, default: Any = "") -> Any:
 def _text(value: Any, default: str = "") -> str:
     if value is None:
         return default
-    return str(value).strip()
+    # md 摘要行防伪造（审查 Minor-2）：内部换行/连续空白全串折叠为单行，
+    # 第三方 menu_data 不能借 "\n- " 造列表行或标题。
+    return " ".join(str(value).split())
 
 
 def _usage_summary(usage: Any, description: Any = "") -> str:
@@ -381,10 +383,10 @@ def _entry_words(item: Any, condition: str) -> tuple[str, ...]:
     if isinstance(raw, (str, bytes, bytearray)):
         raw = [raw]
     if isinstance(raw, Sequence):
-        words = tuple(str(word).strip() for word in raw if str(word).strip())
+        words = tuple(_text(word) for word in raw if _text(word))
         if words:
             return words
-    return tuple(part.strip() for part in _WORDS_SPLIT.split(condition) if part.strip())
+    return tuple(_text(part) for part in _WORDS_SPLIT.split(condition) if _text(part))
 
 
 def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, Any] | None:

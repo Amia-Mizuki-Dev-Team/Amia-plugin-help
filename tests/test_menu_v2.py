@@ -108,6 +108,24 @@ class SchemaV2Tests(unittest.TestCase):
         none = self.gensokyo._template_function(_entry(trigger_condition=""))
         self.assertEqual(none["words_line"], "")
 
+    def test_text_folds_forgeable_lines(self) -> None:
+        # 审查 Minor-2：md 摘要/_text 路径全串折叠，伪造列表行/标题出局。
+        gensokyo = self.gensokyo
+        self.assertEqual(gensokyo._text("a\n b  c\r\nd"), "a b c d")
+        self.assertEqual(gensokyo._text(None, "fallback"), "fallback")
+        lines = gensokyo._entry_digest_lines(
+            [
+                _entry(
+                    func="伪\n- # 造行",
+                    human="h`tick`\n- [x](javascript:1)",
+                    emoji="🎯",
+                )
+            ]
+        )
+        self.assertEqual(len(lines), 1)
+        self.assertNotIn("\n", lines[0])
+        self.assertEqual(gensokyo._entry_words({"words": ["甲\n乙"]}, ""), ("甲 乙",))
+
 
 class RenderPayloadTests(unittest.TestCase):
     @classmethod
