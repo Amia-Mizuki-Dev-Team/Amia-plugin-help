@@ -482,6 +482,9 @@ def _plugin_to_info(plugin: Any) -> HelpInfo | None:  # noqa: C901
                     "name": "插件说明",
                     "trigger_method": "说明",
                     "trigger_condition": "",
+                    "words": (),
+                    "human": "",
+                    "emoji": "",
                     "brief_des": summary,
                     "detail_des": usage or description or summary,
                 }

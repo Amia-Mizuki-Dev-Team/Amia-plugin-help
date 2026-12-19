@@ -126,6 +126,28 @@ class SchemaV2Tests(unittest.TestCase):
         self.assertNotIn("\n", lines[0])
         self.assertEqual(gensokyo._entry_words({"words": ["甲\n乙"]}, ""), ("甲 乙",))
 
+    def test_fallback_entry_shape_symmetry(self) -> None:
+        # 审查 Nit：说明行回退条目与 _normalise_function 输出 shape 对称。
+        from nonebot.plugin import PluginMetadata
+
+        plugin = SimpleNamespace(
+            name="bare",
+            module_name="bare",
+            metadata=PluginMetadata(
+                name="裸插件",
+                description="说明",
+                usage="首行",
+                extra={"menu_meta": {"family": "amia", "group": "测试"}},
+            ),
+        )
+        infos = self.gensokyo.collect_help_infos([plugin])
+        entry = infos[0].pm_data[0]
+        for key in ("words", "human", "emoji"):
+            self.assertIn(key, entry)
+        self.assertEqual(entry["words"], ())
+        self.assertEqual(entry["human"], "")
+        self.assertEqual(entry["emoji"], "")
+
 
 class RenderPayloadTests(unittest.TestCase):
     @classmethod
