@@ -204,6 +204,22 @@ class RenderPayloadTests(unittest.TestCase):
             )
         self.assertEqual(captured["persona_line"], "测试人设 (◕ᴗ◕)")
 
+    def test_persona_empty_off_and_long_truncated(self) -> None:
+        # 审查 Minor-3：空串=关闭人设行（不再是 or DEFAULT 双回退）；超长截断。
+        config = sys.modules[f"{self.package_name}.config"]
+        with patch.dict(os.environ, {"AMIA_HELP_PERSONA_TEXT": "   "}, clear=False):
+            self.assertEqual(config.render_persona_text(), "")
+        with patch.dict(
+            os.environ, {"AMIA_HELP_PERSONA_TEXT": "字" * 150}, clear=False
+        ):
+            self.assertEqual(
+                config.render_persona_text(), "字" * config.PERSONA_TEXT_MAX
+            )
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(
+                config.render_persona_text(), config.DEFAULT_PERSONA_TEXT
+            )
+
     def test_detail_payload_human_main_with_desc_fallback(self) -> None:
         gensokyo = self.gensokyo
         info = SimpleNamespace(

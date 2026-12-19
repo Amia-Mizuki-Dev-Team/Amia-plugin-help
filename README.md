@@ -168,7 +168,7 @@ RENDER_BACKEND=playwright
 | `AMIA_HELP_GROUP_ID` | 空 | 交流群号文本 |
 | `AMIA_HELP_QBIND_TEXT` | `未绑定用户请先发送 qbind 绑定` | qbind 提示；已绑定用户不会看到该行（qbind 未装载或查询失败时保守显示） |
 | `AMIA_HELP_FOOTER_TEXT` | `Amia_晓山瑞希 Powered By HX-Wrdzgzs` | 图片页脚签名 |
-| `AMIA_HELP_PERSONA_TEXT` | `Amia_晓山瑞希 帮你找功能 (๑>ᴗ<๑)` | 图片菜单头部人设行（仅菜单图，不进回执/错误文案） |
+| `AMIA_HELP_PERSONA_TEXT` | `Amia_晓山瑞希 帮你找功能 (๑>ᴗ<๑)` | 图片菜单头部人设行（仅菜单图，不进回执/错误文案）；空串=关闭该行，超 120 字截断并 WARNING |
 | `AMIA_HELP_MARKDOWN_MODE` | `auto` | `auto` 自动探测；`on` 强制启用；`off` 禁用 Gensokyo Markdown |
 | `AMIA_HELP_GENSOKYO_UPLOAD_URL` | `http://127.0.0.1:15630/uploadpicv2` | Gensokyo 图片上传接口 |
 | `AMIA_HELP_GENSOKYO_ACCESS_TOKEN` | 空 | 上传接口 Bearer Token |

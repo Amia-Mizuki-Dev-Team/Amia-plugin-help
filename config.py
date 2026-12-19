@@ -108,11 +108,27 @@ def render_footer_text() -> str:
     return value or DEFAULT_FOOTER_TEXT
 
 
-def render_persona_text() -> str:
-    """菜单头部人设行（仅帮助菜单图使用；功能回执与错误文案保持平实）。"""
+PERSONA_TEXT_MAX = 120
 
-    value = (_setting("AMIA_HELP_PERSONA_TEXT") or DEFAULT_PERSONA_TEXT).strip()
-    return value or DEFAULT_PERSONA_TEXT
+
+def render_persona_text() -> str:
+    """菜单头部人设行（仅帮助菜单图使用；功能回执与错误文案保持平实）。
+
+    语义（审查 Minor-3）：未设置 = 默认人设；空串/纯空白 = 显式关闭人设行
+    （模板 `{% if persona_line %}` 随之下线）；超长截断至 120 字并 WARNING。
+    """
+
+    value = _setting("AMIA_HELP_PERSONA_TEXT")
+    text = DEFAULT_PERSONA_TEXT if value is None else " ".join(value.split())
+    if len(text) > PERSONA_TEXT_MAX:
+        # 仅超长分支需要 logger，函数内导入保持 config 在无 nonebot 环境可用。
+        from nonebot import logger
+
+        logger.warning(
+            "AMIA_HELP_PERSONA_TEXT 超出 {} 字上限，已截断", PERSONA_TEXT_MAX
+        )
+        text = text[:PERSONA_TEXT_MAX]
+    return text
 
 
 @dataclass(frozen=True, slots=True)
