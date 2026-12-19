@@ -1,6 +1,6 @@
 # Amia-plugin-help
 
-`Amia-plugin-help` 是 **Amia_晓山瑞希** 的统一帮助菜单插件。当前代码版本：**018**。
+`Amia-plugin-help` 是 **Amia_晓山瑞希** 的统一帮助菜单插件。当前代码版本：**019**。
 
 它直接读取 NoneBot 当前已加载插件的元数据，把 `PluginMetadata` 与 `extra.menu_data` 汇总为统一的帮助信息，并使用本地 HTML 模板生成图片菜单。
 
@@ -77,7 +77,7 @@
 
 ### extra.menu_meta（生态闸）
 
-已加载插件的 `PluginMetadata.extra["menu_meta"]["family"]` 必须落在允许集内（环境变量 `AMIA_HELP_FAMILIES`，逗号分隔，默认 `amia`）才会进入菜单。未标记的插件整员不展示——包括旧的 usage/description 说明行回退；第三方插件与无命令的脚本目录因此自然出局。`menu_meta` 另约定 `group`（首页分组名，注册必填）与 `order` / `icon` / `channel_template`（预留位，当前渲染不消费）。
+已加载插件的 `PluginMetadata.extra["menu_meta"]["family"]` 必须落在允许集内（环境变量 `AMIA_HELP_FAMILIES`，逗号分隔，默认 `amia`）才会进入菜单。未标记的插件整员不展示——包括旧的 usage/description 说明行回退；第三方插件与无命令的脚本目录因此自然出局。`menu_meta` 另约定 `group`（注册必填，进重复判定口径）与 `order` / `icon` / `channel_template`（预留位，当前渲染不消费）。注意：菜单双端的「组行」指插件行（emoji 取该插件首个带表情条目），与 `menu_meta.group` 无绑定关系。
 
 `order` 为预留字段：当前没有任何消费方读取它，首页排序仍按名称 casefold，消费方批次另立。跨仓出现同一触发词是允许的：菜单按仓分页组织，不构成可见重复；重复判定口径为仓内 func 名唯一 + 跨仓 (group, func) 组合唯一，快照测试即按此口径断言。
 
@@ -88,6 +88,8 @@
 ### extra.menu_data
 
 如果插件在 `PluginMetadata.extra["menu_data"]` 中声明功能信息，本插件会把它转换成插件功能列表和详情页。带生态标记但未注册 `menu_data` 的插件仍保留一行说明回退，保证自家插件不缺席。
+
+**schema v2（加性契约，与八仓补写批逐字一致）**：条目可携带 `human`（一句话人话：发什么＋得到什么，含最常见示例，≤40 字）与 `emoji`（单个表情符号）；并允许以 `name` / `words[]` / `desc` 逐字拼写替代 v1 的 `func` / `trigger_condition` / `brief_des`（v1 键继续双读）。渲染口径：条目行 = emoji+名 组行、`human` 主行（缺省回退 `desc`/`brief_des`）、触发词小字行「发送：A / B / C」（超 3 词收拢为「等 N 种说法」，词面取 `words[]`，缺省按 `" / "` 拆 `trigger_condition`）。首页卡片与 md 摘要行的 emoji 取该插件首个带表情条目。分区约束：帮助菜单本体走人设温度；功能回执与错误/空态文案保持平实，不受本契约影响。
 
 如果插件声明 `PluginMetadata.extra["hide_from_menu"]`（SPEC-9.2 逐字键）或旧键 `menu_ignore`，本插件会跳过该插件，不在菜单中展示。
 
@@ -126,7 +128,7 @@
    `device_pixel_ratio` / `timeout_seconds` 时才传入（`compatibility.yml` 记录实测结论）；
 4. 探测结果缓存于模块级，不做版本号字面量分支。
 
-模板中的首页卡片限制最大高度，标题最多显示两行，避免超长插件名导致整页布局失控。
+模板中的首页卡片限制最大高度，标题最多显示两行，避免超长插件名导致整页布局失控。视觉重做批（019）：暗色 OKLCH 冷蓝灰（hue 260、底 `oklch(17%)`）、1280 容器、8px 间距系、≤2 字体族（Segoe UI Variable + Cascadia Mono）、`prefers-reduced-motion` 关闭动效；头部为人设行（`AMIA_HELP_PERSONA_TEXT`，可含颜文字）+ 标题，页脚为签名（`AMIA_HELP_FOOTER_TEXT`）+ 页码/范围信息行。Gensokyo md 卡片同步追加摘要行（索引页组行 = emoji+插件名；详情/功能页条目行 = emoji+功能名｜human，缺省回退 desc）；Keyboard 按钮 label 维持动词开头口径不变。
 
 ## 配置
 
@@ -140,6 +142,7 @@ AMIA_HELP_GROUP_URL=
 AMIA_HELP_GROUP_ID=
 AMIA_HELP_QBIND_TEXT=未绑定用户请先发送 qbind 绑定
 AMIA_HELP_FOOTER_TEXT=Amia_晓山瑞希 Powered By HX-Wrdzgzs
+AMIA_HELP_PERSONA_TEXT=Amia_晓山瑞希 帮你找功能 (๑>ᴗ<๑)
 
 AMIA_HELP_MARKDOWN_MODE=auto
 AMIA_HELP_GENSOKYO_UPLOAD_URL=http://127.0.0.1:15630/uploadpicv2
@@ -164,7 +167,8 @@ RENDER_BACKEND=playwright
 | `AMIA_HELP_GROUP_URL` | 空 | 官方群邀请链接 |
 | `AMIA_HELP_GROUP_ID` | 空 | 交流群号文本 |
 | `AMIA_HELP_QBIND_TEXT` | `未绑定用户请先发送 qbind 绑定` | qbind 提示；已绑定用户不会看到该行（qbind 未装载或查询失败时保守显示） |
-| `AMIA_HELP_FOOTER_TEXT` | `Amia_晓山瑞希 Powered By HX-Wrdzgzs` | 图片页脚 |
+| `AMIA_HELP_FOOTER_TEXT` | `Amia_晓山瑞希 Powered By HX-Wrdzgzs` | 图片页脚签名 |
+| `AMIA_HELP_PERSONA_TEXT` | `Amia_晓山瑞希 帮你找功能 (๑>ᴗ<๑)` | 图片菜单头部人设行（仅菜单图，不进回执/错误文案） |
 | `AMIA_HELP_MARKDOWN_MODE` | `auto` | `auto` 自动探测；`on` 强制启用；`off` 禁用 Gensokyo Markdown |
 | `AMIA_HELP_GENSOKYO_UPLOAD_URL` | `http://127.0.0.1:15630/uploadpicv2` | Gensokyo 图片上传接口 |
 | `AMIA_HELP_GENSOKYO_ACCESS_TOKEN` | 空 | 上传接口 Bearer Token |
@@ -234,7 +238,8 @@ CHANGELOG.md         版本更新记录
 - 官方群链接位置与去重；
 - 插件排除键（`hide_from_menu` / `menu_ignore`）与条目级隐藏键；
 - 生态闸：带标记展示、未标记（含说明行回退）与外族标记不展示、env 放行；
-- 九仓命令面/菜单词 AST 快照（覆盖、幽灵、重复三组断言）；
+- 九仓命令面/菜单词 AST 快照（覆盖、幽灵、重复三组断言；词面含 v2 `words[]`）；
+- schema v2 消费与视觉重做：human/emoji/words 归一、human 缺失回退 desc、发送行「等 N 种说法」收拢、索引 emoji/人设行/页码行载荷、md 摘要行与 keyboard label 不变量、模板关键结构与视觉 token 断言；
 - 绑定提示行的整行开关。
 
 真实 QQ 客户端中的按钮行为、Playwright 浏览器环境和 Gensokyo 图床仍应在部署机进行集成验证。
@@ -243,7 +248,7 @@ CHANGELOG.md         版本更新记录
 
 完整更新记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
-当前 018 版本主要包含：生态闸 `extra.menu_meta.family`（`AMIA_HELP_FAMILIES`，未标记与说明行回退一律出局）、菜单快照测试、htmlrender 按能力选出图入口（0.6.7 走 `template_to_pic`），以及清理批（017）的全部改动。
+当前 019 版本主要包含：帮助菜单视觉重做（恋萌式暗色卡片：人设头部、emoji 组行、条目 human 主行+触发词小字行、页脚签名+页码行，1280 容器 / OKLCH hue260 / ≤2 字体族 / 减弱动效）、menu_data schema v2 加性消费（`words[]`/`human`/`emoji` 与逐字拼写双读回退）、Gensokyo md 卡片摘要行同步；018 的生态闸与菜单快照测试全部保留。
 
 ## 代码核验与十月状态（2026-10-14）
 

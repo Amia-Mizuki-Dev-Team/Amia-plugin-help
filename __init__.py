@@ -24,7 +24,7 @@ __plugin_meta__ = PluginMetadata(
         # The help plugin describes the other plugins; it should not list itself.
         "hide_from_menu": True,
         "author": "Amia-Mizuki-Dev-Team",
-        "version": "018",
+        "version": "019",
         "pmn": {"markdown": True},
         "menu_data": [
             {

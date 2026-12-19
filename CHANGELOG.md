@@ -1,6 +1,26 @@
 # 更新日志
 
-本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **018**。
+本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **019**。
+
+## [019] - 2026-12-19
+
+本轮为帮助菜单视觉重做 + menu_data schema v2 消费批（参考风格为恋萌式主菜单口头规格）。
+
+### 新增
+
+- schema v2 加性消费：`menu_data` 条目识别 `human`（≤40 字人话）、`emoji`（单个表情）、`words[]` 与 `name`/`desc` 逐字拼写；v1 键（`func`/`trigger_condition`/`brief_des`/`detail_des`）双读回退不变，缺省时模板主行回退 desc、条目不带表情。
+- 触发词小字行「发送：A / B / C」，超 3 词收拢为「等 N 种说法」；词面 `words[]` 优先，缺省按 `" / "` 拆 `trigger_condition`（`开|关` 类正则形词整段保留）。
+- `templates/help.html` 重排：人设头部（`AMIA_HELP_PERSONA_TEXT`，可含颜文字）、emoji 领头条目/卡片行、human 主行 + words 小字行、页脚签名 + 页码/范围信息行（`_meta_line`）；暗色 OKLCH 冷蓝灰 hue 260（底 `oklch(17%)`）、1280 容器、8px 间距系、≤2 字体族（Segoe UI Variable + Cascadia Mono）、`prefers-reduced-motion` 关闭动效。
+- Gensokyo md 卡片摘要行：索引页组行 `- emoji 插件名`，详情/功能页条目行 `- emoji 功能名｜human`（缺失回退 desc）；Keyboard 按钮 label 维持动词开头、不带 emoji，口径不变。
+- `tests/test_menu_v2.py`：v2 归一/逐字拼写、human→desc 回退、发送行三形态、渲染载荷（persona/emoji/meta 行）、md 摘要与 label 不变量、模板视觉 token 与关键结构断言；快照测试登记词面纳入 `words[]`。
+
+### 分区口径
+
+- 帮助菜单本体 = 人设温度区；功能回执、错误与空态文案保持平实专业，未随本轮回摆（空态两段文案逐字未动）。
+
+### 已知
+
+- 1280 新模板与 md 摘要行的实机出图/渲染观感归 tester 视觉验收；`menu_meta.group` / `icon` 仍为预留位（组行=插件行口径已在 README 固定）。
 
 ## [018] - 2026-12-19
 

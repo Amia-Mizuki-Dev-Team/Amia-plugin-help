@@ -226,10 +226,17 @@ def _strip_regex(word: str) -> list[str]:
 
 
 def _menu_words(entries: list[dict[str, Any]]) -> set[str]:
-    """设计 §1 口径：trigger_condition 以 " / " 分隔为登记词。"""
+    """设计 §1 口径：trigger_condition 以 " / " 分隔为登记词；
+    schema v2 逐字键 words[] 的列表项同样计入登记词面。"""
 
     words: set[str] = set()
     for entry in entries:
+        raw_words = entry.get("words")
+        if isinstance(raw_words, (list, tuple)):
+            for raw in raw_words:
+                token = str(raw).strip()
+                if token:
+                    words.add(token)
         for piece in re.split(r"\s*/\s*", str(entry.get("trigger_condition") or "")):
             token = piece.strip()
             if token:
