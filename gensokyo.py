@@ -1053,6 +1053,36 @@ def _image_message(
     return Message(segments)
 
 
+def _digest_line(emoji: str, name: str, main: str = "") -> str:
+    head = f"{emoji} {name}".strip() if emoji else name
+    return f"- {head}｜{main}" if main else f"- {head}"  # noqa: RUF001
+
+
+def _group_digest_lines(items: Sequence[Any]) -> list[str]:
+    """索引页 md 组行：emoji+插件名（emoji 取该组首个带表情的条目）。"""
+
+    return [
+        _digest_line(_info_emoji(item), _text(_value(item, "name"), "帮助"))
+        for item in items
+    ]
+
+
+def _entry_digest_lines(items: Sequence[Any]) -> list[str]:
+    """详情页 md 条目行：emoji+功能名，正文 human 为主（缺失回退 desc）。"""
+
+    lines: list[str] = []
+    for item in items:
+        entry = _template_function(item)
+        lines.append(
+            _digest_line(
+                entry["emoji"],
+                entry["name"],
+                entry["human"] or entry["desc"],
+            )
+        )
+    return lines
+
+
 def _build_markdown_card_message(  # noqa: PLR0913
     image: UploadedImage,
     *,
@@ -1060,6 +1090,7 @@ def _build_markdown_card_message(  # noqa: PLR0913
     window: PageWindow,
     total: int,
     rows: list[list[dict[str, Any]]],
+    digest: Sequence[str] = (),
     include_binding_hint: bool = True,
 ) -> Message:
     """Build one Markdown segment containing the image, copy, and keyboard."""
@@ -1071,10 +1102,14 @@ def _build_markdown_card_message(  # noqa: PLR0913
     prefix = f"{prefix_text}\n\n" if prefix_enabled() and prefix_text else ""
     page_lines = _page_text(title, window, total).splitlines()
     heading, metadata = page_lines[0], page_lines[1:]
+    digest_block = "\n".join(digest)
+    if digest_block:
+        digest_block = f"\n{digest_block}"
     markdown = (
         f"{prefix}{heading}\n"
         f"![帮助菜单 #{image.width}px #{image.height}px]({image.url})\n"
         f"{chr(10).join(metadata)}"
+        f"{digest_block}"
     )
     payload = build_markdown_keyboard_payload(markdown, rows)
     return Message([MessageSegment("markdown", {"data": payload})])
@@ -1088,6 +1123,7 @@ async def _render_card(  # noqa: PLR0913
     window: PageWindow,
     total: int,
     rows: list[list[dict[str, Any]]],
+    digest: Sequence[str] = (),
     include_prefix: bool = False,
     include_binding_hint: bool = True,
 ) -> Message:
@@ -1130,6 +1166,7 @@ async def _render_card(  # noqa: PLR0913
         window=window,
         total=total,
         rows=rows,
+        digest=digest,
         include_binding_hint=include_binding_hint,
     )
 
@@ -1177,6 +1214,7 @@ async def render_page_request(  # noqa: PLR0911
             window=window,
             total=len(infos),
             rows=rows,
+            digest=_group_digest_lines(infos[window.start : window.end]),
             include_prefix=True,
             include_binding_hint=include_binding_hint,
         )
@@ -1191,6 +1229,9 @@ async def render_page_request(  # noqa: PLR0911
         if not window.valid:
             return _invalid_page_message(request, window)
         raw, rendered_window = await render_detail_image(info, request.page, config)
+        digest = _entry_digest_lines(
+            functions[rendered_window.start : rendered_window.end]
+        )
         return await _render_card(
             bot,
             raw,
@@ -1198,6 +1239,7 @@ async def render_page_request(  # noqa: PLR0911
             window=rendered_window,
             total=len(functions),
             rows=rows,
+            digest=digest,
             include_binding_hint=include_binding_hint,
         )
 
