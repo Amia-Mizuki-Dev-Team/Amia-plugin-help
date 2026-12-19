@@ -294,7 +294,59 @@ class TemplateStructureTests(unittest.TestCase):
         self.assertIn("{% if item.emoji %}", tpl)
         # human 主行回退 desc 的模板分支
         self.assertIn("{% if item.human %}", tpl)
-        self.assertIn("{{ item.desc }}", tpl)
+        self.assertIn("{{ item.desc | e }}", tpl)
+
+    def _payload(self) -> dict[str, object]:
+        return {
+            "mode": "detail",
+            "title": "插件详情：<i>甲</i>",
+            "persona_line": "<script>persona</script>",
+            "command_hint": "/help <x>",
+            "entries": [],
+            "functions": [
+                {
+                    "name": "绑定<QQ号>",
+                    "emoji": "🔗",
+                    "human": '发「qbind <QQ号>」确认 <script>alert(1)</script> "x"',
+                    "desc": "d<b>",
+                    "words_line": "发送：转账 <金额> 等 4 种说法",
+                    "description": "z&y",
+                }
+            ],
+            "footer_text": "f<i>",
+            "meta_line": "第 1 / 1 页 · 本页 1-1 / 共 1 项 <b>",
+        }
+
+    def test_template_escapes_injection_keeps_literals_visible(self) -> None:
+        # 部署 venv htmlrender 0.6.x 缺省 autoescape=False（探针实测），
+        # 模板逐插值 `| e` 后注入面必须关闭，占位符字面可见。
+        from jinja2 import Environment, FileSystemLoader
+
+        env = Environment(loader=FileSystemLoader(str(PLUGIN_ROOT / "templates")))
+        out = env.get_template("help.html").render(**self._payload())
+        for raw_tag in ("<script>", "<i>", "<b>"):
+            self.assertNotIn(raw_tag, out, msg=f"原样透传：{raw_tag}")
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", out)
+        # 八仓 human 的 `<…>` 占位（`<金额>`/`<QQ号>` 类）不再被 HTML 吞掉。
+        self.assertIn("&lt;QQ号&gt;", out)
+        self.assertIn("&lt;金额&gt;", out)
+        self.assertIn("&#34;x&#34;", out)
+        fn = env.get_template("help.html").render(
+            **{**self._payload(), "mode": "function"}
+        )
+        self.assertIn("z&amp;y", fn)
+
+    def test_template_no_double_escape_under_future_autoescape(self) -> None:
+        # `| e` 返回 Markup：将来 htmlrender 开全局 autoescape 也保持单重转义。
+        from jinja2 import Environment, FileSystemLoader
+
+        env = Environment(
+            loader=FileSystemLoader(str(PLUGIN_ROOT / "templates")),
+            autoescape=True,
+        )
+        out = env.get_template("help.html").render(**self._payload())
+        self.assertIn("&lt;script&gt;", out)
+        self.assertNotIn("&amp;lt;", out, msg="双转义：Markup|e 被再escape")
 
 
 if __name__ == "__main__":

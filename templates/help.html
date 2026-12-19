@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <style>
     /* 视觉规格：OKLCH 冷蓝灰 hue260、底色 oklch(17%)、8px 间距系、1280 容器、≤2 字体族 */
+    /* 注入面口径：htmlrender 0.6.x 的 jinja2.Environment 缺省 autoescape=False
+       （实测 venv data_source.py 两处），所有数据插值一律 `| e` 转义。
+       `| e` 返回 Markup、对 autoescape=True 幂等不双转义（实测 jinja2 3.x），
+       将来自适应开全局转义也无需回改。 */
     :root {
       --bg: oklch(17% 0.03 260);
       --ink: oklch(93% 0.01 260);
@@ -191,15 +195,15 @@
 <body>
   <main class="menu">
     <header class="header">
-      {% if persona_line %}<p class="persona">{{ persona_line }}</p>{% endif %}
+      {% if persona_line %}<p class="persona">{{ persona_line | e }}</p>{% endif %}
       {% if mode == "index" %}
       <h1>机器人帮助菜单</h1>
-      <p class="hint">发送 <b>{{ command_hint }}</b> 获取插件、功能或分页信息</p>
+      <p class="hint">发送 <b>{{ command_hint | e }}</b> 获取插件、功能或分页信息</p>
       {% elif mode == "detail" %}
-      <h2>{{ title }}</h2>
+      <h2>{{ title | e }}</h2>
       <p class="hint">点击功能按钮查看详细说明</p>
       {% else %}
-      <h2>{{ title }}</h2>
+      <h2>{{ title | e }}</h2>
       <p class="hint">功能说明</p>
       {% endif %}
     </header>
@@ -210,11 +214,11 @@
         {% for item in entries %}
         <article class="card">
           <div class="card-head">
-            {% if item.emoji %}<span class="emoji">{{ item.emoji }}</span>{% endif %}
-            <h3>{{ item.name }}</h3>
+            {% if item.emoji %}<span class="emoji">{{ item.emoji | e }}</span>{% endif %}
+            <h3>{{ item.name | e }}</h3>
           </div>
-          {% if item.description %}<p>{{ item.description }}</p>{% endif %}
-          <span class="number"><small>No.</small>{{ item.index }}</span>
+          {% if item.description %}<p>{{ item.description | e }}</p>{% endif %}
+          <span class="number"><small>No.</small>{{ item.index | e }}</span>
         </article>
         {% endfor %}
       </section>
@@ -227,14 +231,14 @@
         {% for item in functions %}
         <article class="entry">
           <div class="entry-head">
-            {% if item.emoji %}<span class="emoji">{{ item.emoji }}</span>{% endif %}
-            <h3>{{ item.name }}</h3>
+            {% if item.emoji %}<span class="emoji">{{ item.emoji | e }}</span>{% endif %}
+            <h3>{{ item.name | e }}</h3>
           </div>
           {% if item.human or item.desc %}
-          <p class="human">{% if item.human %}{{ item.human }}{% else %}{{ item.desc }}{% endif %}</p>
+          <p class="human">{% if item.human %}{{ item.human | e }}{% else %}{{ item.desc | e }}{% endif %}</p>
           {% endif %}
-          {% if item.words_line %}<p class="words">{{ item.words_line }}</p>{% endif %}
-          {% if mode == "function" and item.description %}<p class="description">{{ item.description }}</p>{% endif %}
+          {% if item.words_line %}<p class="words">{{ item.words_line | e }}</p>{% endif %}
+          {% if mode == "function" and item.description %}<p class="description">{{ item.description | e }}</p>{% endif %}
         </article>
         {% endfor %}
       </section>
@@ -244,8 +248,8 @@
     {% endif %}
 
     <footer class="footer">
-      <span class="sign">{{ footer_text }}</span>
-      {% if meta_line %}<span class="page">{{ meta_line }}</span>{% endif %}
+      <span class="sign">{{ footer_text | e }}</span>
+      {% if meta_line %}<span class="page">{{ meta_line | e }}</span>{% endif %}
     </footer>
   </main>
 </body>
