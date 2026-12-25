@@ -17,6 +17,11 @@
 
 - `gensokyo.py` 仅新增 md 路由接线（`_render_md_menu` 与三级页面适配函数）；构造逻辑全部在 `md_menu.py`。空态文案提取为 `EMPTY_ENTRIES_HINT` 常量，图片路径与 md 菜单共用（字面不变）。
 
+### 修复
+
+- 审查 Major：md 菜单功能链接（首页组内 / 插件详情页）label 补 emoji 前缀，无 emoji 保持纯名；`inline_cmd_link` 净化只换破坏字符，emoji 原样保留（新增路由回归断言）。
+- 快照测试增设墓碑命令豁免表 `TOMBSTONED_COMMANDS`（economy b8a7553：菜单「赛季/赛季任务」死链已砍、on_command 墓碑保留，手敲旧词仍回下线回执）；仅豁免该两词、仅对该仓。
+
 ### 已知
 
 - md 蓝字模式实机点击待用户 /help 验证（mqqapi enter/reply 语义与官方 bot markdown 开通门槛无官方文档，社区源码 Medium-High 置信），已登记 `compatibility.yml`。
