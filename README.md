@@ -2,9 +2,9 @@
 
 `Amia-plugin-help` 是 **Amia_晓山瑞希** 的统一帮助菜单插件。当前代码版本：**019**。
 
-它直接读取 NoneBot 当前已加载插件的元数据，把 `PluginMetadata` 与 `extra.menu_data` 汇总为统一的帮助信息，并使用本地 HTML 模板生成图片菜单。
+它直接读取 NoneBot 当前已加载插件的元数据，把 `PluginMetadata` 与 `extra.menu_data` 汇总为统一的帮助信息；默认生成 Markdown 蓝字菜单，`image` 模式下使用本地 HTML 模板生成图片菜单。
 
-在 Gensokyo 环境中，插件会发送 **Markdown 图片 + 动态 Keyboard**；在 NapCat 或其他普通 OneBot v11 环境中，则自动回退为 **普通图片 + 可手动发送的命令提示**。
+在 Gensokyo 环境中默认发送 **Markdown 蓝字菜单**（`AMIA_HELP_MENU_STYLE=image` 时回退 **Markdown 图片 + 动态 Keyboard**）；在 NapCat 或其他普通 OneBot v11 环境中，则自动回退为 **普通图片 + 可手动发送的命令提示**。
 
 ## 规范遵循
 
@@ -13,7 +13,7 @@
 - 遵循级别：部分遵循（含例外）
 - 规范版本：spec-v1.2
 - 例外清单：SPEC-3.1, SPEC-3.2, SPEC-4.5, SPEC-3.3, SPEC-9.2
-- 最后核对日期：2026-12-19
+- 最后核对日期：2026-12-25
 
 例外按 SPEC-13.4 过渡例外形态登记（条款 | 影响角色 | 收敛触发条件 | owner | 期限 | 状态）：
 
@@ -31,6 +31,7 @@
 
 - 按生态标记（`extra.menu_meta.family`）聚合已加载插件，不需要维护一份独立的静态菜单；
 - 首页 → 插件详情 → 功能详情三级导航；
+- `AMIA_HELP_MENU_STYLE=md`（默认）时 Gensokyo 通道改发纯文字 markdown + 行内蓝字链接菜单；`image` 或探测不过时回退旧图片菜单；
 - 首页和插件详情均支持分页；
 - 默认每页最多 12 项，Keyboard 每行最多 3 个按钮；
 - Gensokyo 支持 `uploadpicv2`、Markdown 图片与动态 Keyboard；
@@ -112,6 +113,18 @@
 - 图床上传失败时优先改用本地 `file:///` 图片路径，交给 Gensokyo 按 Markdown 规则自动上传，
   图片、文字与按钮仍保持单条消息；仅当本地缓存也失败时才回退普通图片消息。
 
+### md 蓝字菜单（默认）
+
+`AMIA_HELP_MENU_STYLE=md`（默认值）且 Gensokyo markdown 探测通过时，`/help` 改发纯文字 markdown 菜单：不出图、不带键盘，功能入口全部为行内蓝字链接。
+
+- 蓝字行内链接契约：`[名称](mqqapi://aio/inlinecmd?command=<命令文本经 urllib.parse.quote>&enter=&reply=)`；命令文本与键盘按钮 `action.data` 同源（复用 `AMIA_HELP_BUTTON_COMMAND_PREFIX` 前缀推导），点击即向 Bot 发送该命令；
+- 首页结构：人设标题行（`AMIA_HELP_PERSONA_TEXT`，空串关闭沿用现有约定）→ 反馈引用块（仅 `AMIA_HELP_GROUP_ID` / `AMIA_HELP_GROUP_URL` 配置有值时输出对应行，不硬编码群号）→「😎😎😎 蓝字 都是可以点的~」→ 输入提示行 → 按插件分组的功能链接行（「 | 」分隔，每行 4 个，客户端自动换行）→ 页码与翻页蓝字链接；
+- 插件详情页 / 功能详情页同样用蓝字链接表达功能导航与返回；分页沿用现有窗口机制（`AMIA_HELP_BUTTON_PAGE_SIZE`）；
+- 探测不通过、非 Gensokyo 通道或 `AMIA_HELP_MENU_STYLE=image` 时，走原有图片菜单 / 文本降级路线，行为不变；
+- text 降级（`compat.strip_markdown`）会把 mqqapi 蓝字链接还原为「名称：命令」纯文本，不向用户暴露裸链接。
+
+mqqapi 蓝字在 Gensokyo→官方 Bot 链路的实机点击行为待验证，登记见 `compatibility.yml`。
+
 ### 普通 OneBot / NapCat
 
 普通 OneBot 不需要 Gensokyo 图床。插件直接发送图片；如果 Keyboard 不可用，会附上对应的手动命令提示。
@@ -145,6 +158,7 @@ AMIA_HELP_FOOTER_TEXT=Amia_晓山瑞希 Powered By HX-Wrdzgzs
 AMIA_HELP_PERSONA_TEXT=Amia_晓山瑞希 帮你找功能 (๑>ᴗ<๑)
 
 AMIA_HELP_MARKDOWN_MODE=auto
+AMIA_HELP_MENU_STYLE=md
 AMIA_HELP_GENSOKYO_UPLOAD_URL=http://127.0.0.1:15630/uploadpicv2
 AMIA_HELP_GENSOKYO_ACCESS_TOKEN=
 AMIA_HELP_UPLOAD_TIMEOUT_SECONDS=15
@@ -170,6 +184,7 @@ RENDER_BACKEND=playwright
 | `AMIA_HELP_FOOTER_TEXT` | `Amia_晓山瑞希 Powered By HX-Wrdzgzs` | 图片页脚签名 |
 | `AMIA_HELP_PERSONA_TEXT` | `Amia_晓山瑞希 帮你找功能 (๑>ᴗ<๑)` | 图片菜单头部人设行（仅菜单图，不进回执/错误文案）；空串=关闭该行，超 120 字截断并 WARNING |
 | `AMIA_HELP_MARKDOWN_MODE` | `auto` | `auto` 自动探测；`on` 强制启用；`off` 禁用 Gensokyo Markdown |
+| `AMIA_HELP_MENU_STYLE` | `md` | 主菜单样式：`md`=纯文字 markdown+行内蓝字链接（仅 Gensokyo markdown 探测通过时生效）；`image`=旧图片菜单 |
 | `AMIA_HELP_GENSOKYO_UPLOAD_URL` | `http://127.0.0.1:15630/uploadpicv2` | Gensokyo 图片上传接口 |
 | `AMIA_HELP_GENSOKYO_ACCESS_TOKEN` | 空 | 上传接口 Bearer Token |
 | `AMIA_HELP_UPLOAD_TIMEOUT_SECONDS` | `15` | 图片上传超时，最低 1 秒 |
@@ -211,6 +226,7 @@ __init__.py          插件元数据、/help matcher 与顶层异常回退
 config.py            环境变量 / NoneBot dotenv 配置
 gensokyo.py          分页、渲染、上传、Gensokyo/普通 OneBot 消息适配
 compat.py            Markdown / Keyboard 兼容载荷
+md_menu.py           md 蓝字菜单纯函数构造（行内链接 / 分组 / 分页）
 templates/help.html  本地帮助图片模板
 tests/               单元测试
 CHANGELOG.md         版本更新记录
@@ -240,6 +256,7 @@ CHANGELOG.md         版本更新记录
 - 生态闸：带标记展示、未标记（含说明行回退）与外族标记不展示、env 放行；
 - 九仓命令面/菜单词 AST 快照（覆盖、幽灵、重复三组断言；词面含 v2 `words[]`）；
 - schema v2 消费与视觉重做：human/emoji/words 归一、human 缺失回退 desc、发送行「等 N 种说法」收拢、索引 emoji/人设行/页码行载荷、md 摘要行与 keyboard label 不变量、模板关键结构与视觉 token 断言；
+- md 蓝字菜单：行内链接逐字契约与编码、按插件分组与每行链接数、反馈引用块条件显隐、翻页/导航链接、`AMIA_HELP_MENU_STYLE` 路由闸、text 降级 mqqapi 还原；
 - 绑定提示行的整行开关。
 
 真实 QQ 客户端中的按钮行为、Playwright 浏览器环境和 Gensokyo 图床仍应在部署机进行集成验证。

@@ -2,6 +2,25 @@
 
 本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **019**。
 
+## [2026-12-25] - md 蓝字菜单（AMIA_HELP_MENU_STYLE，默认）
+
+### 新增
+
+- 新模块 `md_menu.py`：md 蓝字菜单纯函数构造器（分组/编码/引用块/翻页/每行链接数），输入为现有扫描/过滤/分页后的数据，输出 markdown 字符串，便于单测。
+- 蓝字行内链接逐字契约：`[名称](mqqapi://aio/inlinecmd?command=<命令文本经 urllib.parse.quote>&enter=&reply=)`；命令文本复用 `gensokyo._command` 推导（含 `AMIA_HELP_BUTTON_COMMAND_PREFIX` 前缀），无第二套实现。
+- 新开关 `AMIA_HELP_MENU_STYLE`（md|image，默认 md）：md 模式仅在 Gensokyo markdown 探测通过时生效；探测不过、非 Gensokyo 通道或 `image` 值走既有图片/文本降级路线，行为一行不改（用户裁决④：旧图片菜单保留为开关回退）。
+- md 首页结构：人设标题行（`AMIA_HELP_PERSONA_TEXT`，空串关闭沿用现有约定）+ 反馈引用块（仅 `AMIA_HELP_GROUP_ID` / `AMIA_HELP_GROUP_URL` 配置有值时输出对应行，不硬编码群号，用户裁决③）+「😎😎😎 蓝字 都是可以点的~」+ 输入提示行 + 按插件分组的功能链接行（「 | 」分隔、每行 4 个）+ 页码与翻页蓝字链接；插件详情 / 功能详情页同样用蓝字链接表达导航与返回；分页沿用现有窗口机制。
+- `compat.strip_markdown` 降级补强：text 模式把 mqqapi 蓝字链接还原为「名称：命令」纯文本，不再向用户暴露裸链接；markdown 无 keyboard 路径行为不变。
+- `tests/test_md_menu.py`：构造器（契约编码/label 净化/分组/每行链接数/引用块条件显隐/空态/页码导航）、路由（前缀命令推导/三级页面/未找到与越界页/`menu_style` 路由闸）、降级（mqqapi→纯文本）用例。
+
+### 调整
+
+- `gensokyo.py` 仅新增 md 路由接线（`_render_md_menu` 与三级页面适配函数）；构造逻辑全部在 `md_menu.py`。空态文案提取为 `EMPTY_ENTRIES_HINT` 常量，图片路径与 md 菜单共用（字面不变）。
+
+### 已知
+
+- md 蓝字模式实机点击待用户 /help 验证（mqqapi enter/reply 语义与官方 bot markdown 开通门槛无官方文档，社区源码 Medium-High 置信），已登记 `compatibility.yml`。
+
 ## [2026-12-20] - CI：挂接白皮书规范门禁
 
 ### Added

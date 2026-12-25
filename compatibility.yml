@@ -45,6 +45,18 @@ menu_gate:
     - "tests/test_menu_snapshot.py::GateBehaviorTests（带标记展示/不带不展示/外族不展示+env 放行）"
     - "tests/test_menu_snapshot.py::MenuSnapshotTests（九仓覆盖/幽灵/重复断言组）"
   rollback: "闸为单提交落地（feat(help): family gate…），revert 该提交即恢复闸前聚合面"
+md_menu:
+  last_verified: "2026-12-25"
+  mechanism: >-
+    AMIA_HELP_MENU_STYLE=md（默认）且 Gensokyo markdown 探测通过时，/help
+    改发纯文字 markdown + mqqapi 行内蓝字链接，不出图不带键盘；探测不过、
+    非 Gensokyo 通道或 menu_style=image 走既有图片/文本降级（行为不变）。
+    命令文本与键盘按钮 action.data 同源（_command 推导，含前缀配置）。
+  evidence:
+    - "tests/test_md_menu.py（逐字契约/编码/分组/引用块条件显隐/翻页链接/降级还原）"
+    - "tests/test_md_menu.py::MdMenuRoutingTests（menu_style 路由闸与三级页面路由）"
+  known_issues:
+    - "md 蓝字模式实机点击待用户 /help 验证：mqqapi://aio/inlinecmd 的 enter/reply 语义与官方 bot 原生 markdown 开通门槛无官方文档，证据为社区源码（koishi fork src/qq.ts，Medium-High 置信）。"
 htmlrender:
   last_verified: "2026-12-19"
   installed_version: "0.6.7"
