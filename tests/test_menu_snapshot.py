@@ -47,6 +47,12 @@ REPOS: dict[str, str] = {
 EXCLUDED_COMMAND_FILES: dict[str, set[str]] = {
     "Amia-plugin-maimaidx": {"mai_theme.py"},
 }
+# 墓碑命令豁免（仅 (b) 词面覆盖比对）：economy b8a7553（2026-12-20）砍除菜单
+# 「赛季/赛季任务」死链，但保留 on_command 墓碑——手敲旧词仍回下线回执，死链
+# 不进菜单是正确行为。只豁免下表两词、只对该仓，不得扩大豁免面。
+TOMBSTONED_COMMANDS: dict[str, set[str]] = {
+    "Amia-plugin-economy": {"赛季", "赛季任务"},
+}
 # 自然语/正则入口仓：豁免 (b) 的词面比对，(c)(d) 仍强制。
 # 口径对齐设计 §6：coach 全正则、maimaidx 含正则条目；qbind 不豁免——
 # 其登记词全走 on_command，(b) 全词比对实测通过，无须白名单。
@@ -317,10 +323,12 @@ class MenuSnapshotTests(unittest.TestCase):
         for repo, view in self._views():
             if repo in REGEX_ONLY_REPOS:
                 continue
+            tombstoned = TOMBSTONED_COMMANDS.get(repo, set())
             missing = sorted(
                 command
                 for command in view["commands"]
-                if not _command_covered(command, view["words"])
+                if command not in tombstoned
+                and not _command_covered(command, view["words"])
             )
             self.assertEqual(missing, [], msg=f"{repo} 命令面未覆盖")
 
