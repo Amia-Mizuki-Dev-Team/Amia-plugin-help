@@ -96,7 +96,7 @@ class MdMenuBuilderTests(unittest.TestCase):
         lines = text.splitlines()
         self.assertEqual(lines[0], "标题行")
         self.assertIn(md_menu.BLUE_LINKS_HINT, text)
-        self.assertIn("还可以：在聊天框中输入 / 来使用（输入斜杠）", text)
+        self.assertIn("想打字也行：聊天框里敲 / 开头就能使唤我", text)
         self.assertIn("[🎉 插件甲](mqqapi://aio/inlinecmd?command=/help%201&", text)
         self.assertIn("[插件乙](mqqapi://aio/inlinecmd?command=/help%202&", text)
         func_lines = [

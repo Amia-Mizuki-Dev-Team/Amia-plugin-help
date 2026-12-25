@@ -20,7 +20,7 @@ from urllib.parse import quote
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-BLUE_LINKS_HINT = "😎😎😎 蓝字 都是可以点的~"
+BLUE_LINKS_HINT = "✨ 蓝字点一下，功能就出发咯~"
 MD_LINKS_PER_LINE = 4
 LINK_SEPARATOR = " | "
 _LABEL_BREAKERS = re.compile(r"[\[\]()]")
@@ -67,12 +67,10 @@ def _link_lines(links: Sequence[MenuLink]) -> list[str]:
 
 
 def _typing_hint(command_prefix: str) -> str:
-    """输入提示行；「（输入斜杠）」仅在前缀为 / 时保留（自定义前缀随前缀措辞）。"""
+    """输入提示行；文案内前缀随命令前缀配置自适应（前缀为 / 时即逐字文案）。"""
 
     prefix = command_prefix or "/"
-    if prefix == "/":
-        return f"还可以：在聊天框中输入 {prefix} 来使用（输入斜杠）"
-    return f"还可以：在聊天框中输入 {prefix} 来使用"
+    return f"想打字也行：聊天框里敲 {prefix} 开头就能使唤我"
 
 
 def build_index_md(  # noqa: PLR0913
