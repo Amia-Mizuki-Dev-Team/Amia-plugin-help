@@ -89,7 +89,7 @@ def build_index_md(  # noqa: PLR0913
     链接。
 
     plugin_links 为二级插件门：每插件组一条 /help N 链接（调用方已筛好，与
-    home 入选无关），保证零 home 组仍可达；功能区为空（empty_hint）时门照出。
+    home 入选无关），保证零入选组仍可达；功能区为空（empty_hint）时门照出。
     """
 
     lines: list[str] = []

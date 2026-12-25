@@ -845,7 +845,7 @@ def _md_plugin_gate_link(
 ) -> MenuLink:
     """二级插件门蓝字链接：label=插件名+既有 emoji 口径（首个带表情条目，
     _info_emoji），command=/help N（与键盘按钮 action.data 同源）。每插件组
-    一条，与 home 入选无关——保证零 home 组仍可达。
+    一条，与 home 入选无关——保证零入选组仍可达。
     """
 
     name = _text(_value(info, "name", "plugin_name"), "帮助")
@@ -1395,7 +1395,7 @@ def _md_index_message(
     组间无空行；功能蓝字直发（schema v3）不变：有合法 command 的条目直发
     command 字面量，无 command（或形状非法）回退 /help N M 详情链接（严格制，
     编号取原始 pm_data 位置，与详情页一致）。首页底部二级插件门：每插件组
-    一条 /help N 蓝字（每行 4 个），保证零 home 组（如 Manage-T）仍可达。
+    一条 /help N 蓝字（每行 4 个），保证零入选组（如 Manage-T）仍可达。
     二级/三级页、键盘、图片路径全量不变（契约 §4.7）。
     """
 

@@ -259,7 +259,7 @@ class MdMenuBuilderTests(unittest.TestCase):
 
     def test_index_md_plugin_gate_links_four_per_line(self) -> None:
         # 二级插件门（2026-12-25 home 入选轮）：每插件组一条 /help N 蓝字，
-        # 同样 4/行满行；功能区为空时门照出（零 home 组仍可达）。
+        # 同样 4/行满行；功能区为空时门照出（零入选组仍可达）。
         md_menu = self.md_menu
         gate = tuple(md_menu.MenuLink(f"插件{i}", f"/help {i}") for i in range(1, 6))
         text = md_menu.build_index_md(
