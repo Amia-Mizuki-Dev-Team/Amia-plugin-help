@@ -155,24 +155,19 @@ def parse_help_request(argument: str) -> HelpRequest | None:
 _REPLY_TEXT_MARKER = "[reply:"
 
 
-def sanitize_help_argument(argument: str, command_prefix: str = "/") -> str:
+def sanitize_help_argument(argument: str, _command_prefix: str = "/") -> str:
     """入口参数净化（2026-12-25 实机 bug：点击蓝字回「没有找到对应的帮助页面」）。
 
     Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」+ 被引全文
     拼进消息文本，extract_plain_text 后混入参数尾部，parse_help_request 因此
     返回 None；真 Reply 段本就被 extract_plain_text 丢弃，无须处理。
-    ① 截断自第一个 marker 起的全部尾部；② 剥离 leading「@<bot名>」token——
-    仅当其后紧跟命令前缀时剥，避免误伤正常参数。
+    截断自第一个 marker 起的全部尾部。
     """
 
     text = (argument or "").strip()
     marker_at = text.find(_REPLY_TEXT_MARKER)
     if marker_at != -1:
         text = text[:marker_at].strip()
-    if text.startswith("@"):
-        _, _, rest = text.partition(" ")
-        if rest.startswith(command_prefix or "/"):
-            text = rest.strip()
     return text
 
 

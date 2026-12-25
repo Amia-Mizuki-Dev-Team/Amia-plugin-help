@@ -24,7 +24,7 @@
 
 - 审查 Major：md 菜单功能链接（首页组内 / 插件详情页）label 补 emoji 前缀，无 emoji 保持纯名；`inline_cmd_link` 净化只换破坏字符，emoji 原样保留（新增路由回归断言）。
 - 快照测试增设墓碑命令豁免表 `TOMBSTONED_COMMANDS`（economy b8a7553：菜单「赛季/赛季任务」死链已砍、on_command 墓碑保留，手敲旧词仍回下线回执）；仅豁免该两词、仅对该仓。
-- 实机 bug（2026-12-25 用户复现）：点击蓝字回「没有找到对应的帮助页面」——Gensokyo 把引用以文本形态 `[reply:msg_idx=…]` + 被引全文拼进消息文本，`extract_plain_text` 后混入参数尾部致 `parse_help_request` 返回 None；新增 `gensokyo.sanitize_help_argument` 入口单点净化（截断 marker 起尾部 + 条件剥 leading @bot token，仅当其后紧跟命令前缀时剥）；真 Reply 段形态本就被 `extract_plain_text` 丢弃，兼容保持。
+- 实机 bug（2026-12-25 用户复现）：点击蓝字回「没有找到对应的帮助页面」——Gensokyo 把引用以文本形态 `[reply:msg_idx=…]` + 被引全文拼进消息文本，`extract_plain_text` 后混入参数尾部致 `parse_help_request` 返回 None；新增 `gensokyo.sanitize_help_argument` 入口单点净化（截断 marker 起尾部）；真 Reply 段形态本就被 `extract_plain_text` 丢弃，兼容保持。
 
 ### 已知
 

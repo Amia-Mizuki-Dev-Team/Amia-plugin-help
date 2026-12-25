@@ -579,15 +579,6 @@ class EntryArgumentSanitizeTests(unittest.TestCase):
         self.assertEqual(request.plugin_index, 7)
         self.assertEqual(request.function_index, 8)
 
-    def test_bot_mention_prefix_strip_is_conditional(self) -> None:
-        # leading @<bot名> 仅当其后紧跟命令前缀时剥离；正常参数不误伤。
-        # 探针佐证：库默认 command_start={'/'} 下「@bot /help N」整文本形态
-        # 不匹配命令 trie，本分支为防御性处理。
-        sanitize = self.gensokyo.sanitize_help_argument
-        self.assertEqual(sanitize("@Amia_晓山瑞希 /help 7", "/"), "/help 7")
-        self.assertEqual(sanitize("@Amia_晓山瑞希 7", "/"), "@Amia_晓山瑞希 7")
-        self.assertEqual(sanitize("4 8", "/"), "4 8")
-
 
 class MdMenuDegradationTests(unittest.TestCase):
     @classmethod
