@@ -155,7 +155,7 @@ def parse_help_request(argument: str) -> HelpRequest | None:
 _REPLY_TEXT_MARKER = "[reply:"
 
 
-def sanitize_help_argument(argument: str, _command_prefix: str = "/") -> str:
+def sanitize_help_argument(argument: str) -> str:
     """入口参数净化（2026-12-25 实机 bug：点击蓝字回「没有找到对应的帮助页面」）。
 
     Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」+ 被引全文

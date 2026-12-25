@@ -530,7 +530,7 @@ class EntryArgumentSanitizeTests(unittest.TestCase):
 
     def _parse(self, argument: str):
         return self.gensokyo.parse_help_request(
-            self.gensokyo.sanitize_help_argument(argument, "/")
+            self.gensokyo.sanitize_help_argument(argument)
         )
 
     def test_text_marker_reply_form_parses(self) -> None:
@@ -566,7 +566,7 @@ class EntryArgumentSanitizeTests(unittest.TestCase):
         # /help（空参）与翻页命令带 marker 同样可解析；纯 marker 参数回首页。
         index_request = self._parse("  [reply:msg_idx=REFIDX_x]被引菜单全文")
         self.assertEqual(index_request, self.gensokyo.HelpRequest())
-        page_arg = self.gensokyo.sanitize_help_argument("--page 2[reply:x]引文", "/")
+        page_arg = self.gensokyo.sanitize_help_argument("--page 2[reply:x]引文")
         self.assertEqual(page_arg, "--page 2")
         self.assertEqual(
             self.gensokyo.parse_help_request(page_arg),

@@ -60,7 +60,7 @@ md_menu:
   evidence:
     - "tests/test_md_menu.py（逐字契约/编码/分组/引用块条件显隐/翻页链接/降级还原）"
     - "tests/test_md_menu.py::MdMenuRoutingTests（menu_style 路由闸与三级页面路由）"
-    - "2026-12-25 实机闭环：用户真实 bot 确认 md 菜单按分组渲染、点击蓝字自动发命令且 bot 响应正常；原「实机点击待用户 /help 验证」挂账关闭（mqqapi enter/reply 语义此前仅社区源码证据，Medium-High 置信，现以实机行为为准）。"
+    - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应与直发形态待实机复验（见 direct_send）。"
   known_issues: []
 htmlrender:
   last_verified: "2026-12-19"

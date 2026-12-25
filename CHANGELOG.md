@@ -29,7 +29,7 @@
 ### 已知
 
 - md 蓝字模式实机点击待用户 /help 验证（mqqapi enter/reply 语义与官方 bot markdown 开通门槛无官方文档，社区源码 Medium-High 置信），已登记 `compatibility.yml`。
-- 实机验证闭环：2026-12-25 用户真实 bot 确认 md 菜单按分组渲染、点击蓝字自动发命令且 bot 响应正常；上一条「待用户 /help 验证」挂账关闭，`compatibility.yml` md_menu 已回填。
+- 实机验证（2026-12-25）：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应与直发形态待实机复验（见 `compatibility.yml` direct_send）。
 
 ## [2026-12-20] - CI：挂接白皮书规范门禁
 
