@@ -2,6 +2,23 @@
 
 本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **019**。
 
+## [2026-12-25] - 实机修复轮：段边界净化 / 首页流式排版 / 直发暂回退
+
+### 修复
+
+- 引用污染真形（取证报告 L3/L3b/L5）：Gensokyo-NewQQ 把引用转成 reply 段＋被引正文独立 text 段，`extract_plain_text` 丢 reply 段却保留被引文本段 → 参数混入被引全文且全程无 marker，marker 截断失效致「没有找到对应的帮助页面」。新增 `gensokyo.sanitize_help_message`：对 CommandArg 消息段迭代、遇首个非 text 段即止、只拼接其前文本段；调用点单一入口（`__init__.py` 直接传 `args`，不再走 `extract_plain_text`）。
+- `sanitize_help_argument` 保留纯字符串入口（兼容）并补全角 marker 变体「［reply：…］」（L5），自最早 marker 起截断；marker 逻辑由 `sanitize_help_message` 复用，不设第二套副本。
+- 回归补 L3（reply＋被引 text）、L3b（数字粘连边界）、L5（全角 marker）用例；旧 L1/真 reply/翻页/带参用例不删。
+
+### 调整
+
+- 首页 md 改流式排版（用户选定排版A）：组头蓝字链接移除，全部功能蓝字每行 4 个「 | 」分隔、插件组之间空一行；单功能组不再占两行，空组不占行。插件详情页仍可达（功能详情→返回插件）；二级/三级页结构不变。`MenuGroup` 收缩为仅 `links` 字段（组头字段无消费方，审查 standing criteria）。
+- 首页功能蓝字直发暂回退（用户过渡裁决）：command 暂回退 `/help N M` 详情链接——`menu_data` 推不出语义主命令（取证报告②：严格 on_command 主名口径会复活 economy 赛季死链、多条误回退）；待 schema v3 显式 command 字段落地后恢复直发（另阶段）。`_md_direct_command` 与 `_template_function.main_command` 随无消费方删除（审查 standing criteria）；`_words_line` 人话行保留（图片模板与功能详情页仍消费）。
+
+### 已知
+
+- 实机复验待用户：bot 重启后点击蓝字验证净化后响应（段边界截断＋全角 marker 已回归覆盖）；直发恢复待 schema v3（另阶段）。
+
 ## [2026-12-25] - md 蓝字菜单（AMIA_HELP_MENU_STYLE，默认）
 
 ### 新增

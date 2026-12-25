@@ -53,14 +53,16 @@ md_menu:
     非 Gensokyo 通道或 menu_style=image 走既有图片/文本降级（行为不变）。
     命令文本与键盘按钮 action.data 同源（_command 推导，含前缀配置）。
   direct_send: >-
-    2026-12-25 首页功能蓝字改直发该功能主命令（menu_data 触发词面首词，
-    on_command 主名口径，_template_function 单源；纯信息条目回退 /help N M）；
-    二级插件详情页保持 /help N M 详情查询入口；功能详情页标题/触发词行人话化。
-    直发后实机复验待用户更新后点击确认。
+    2026-12-25 首页功能蓝字直发暂回退（用户过渡裁决）：command 回退 /help N M
+    详情链接——menu_data 推不出语义主命令（取证：严格 on_command 主名口径会
+    复活死链、多条误回退）；待 schema v3 显式 command 字段落地后恢复直发
+    （另阶段）。首页 md 同批改流式排版：无组头链接、功能蓝字每行 4 个、
+    插件组之间空一行。实机复验待用户。
   evidence:
-    - "tests/test_md_menu.py（逐字契约/编码/分组/引用块条件显隐/翻页链接/降级还原）"
+    - "tests/test_md_menu.py（逐字契约/编码/流式排版/引用块条件显隐/翻页链接/降级还原）"
     - "tests/test_md_menu.py::MdMenuRoutingTests（menu_style 路由闸与三级页面路由）"
-    - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应与直发形态待实机复验（见 direct_send）。"
+    - "tests/test_md_menu.py::EntryArgumentSanitizeTests（段边界截断 L3/L3b＋全角 marker L5 回归）"
+    - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应待实机复验（段边界截断＋全角 marker 已回归覆盖；直发暂回退，见 direct_send）。"
   known_issues: []
 htmlrender:
   last_verified: "2026-12-19"
