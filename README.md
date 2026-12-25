@@ -118,7 +118,7 @@
 `AMIA_HELP_MENU_STYLE=md`（默认值）且 Gensokyo markdown 探测通过时，`/help` 改发纯文字 markdown 菜单：不出图、不带键盘，功能入口全部为行内蓝字链接。
 
 - 蓝字行内链接契约：`[名称](mqqapi://aio/inlinecmd?command=<命令文本经 urllib.parse.quote>&enter=&reply=)`；命令文本与键盘按钮 `action.data` 同源（复用 `AMIA_HELP_BUTTON_COMMAND_PREFIX` 前缀推导），点击即向 Bot 发送该命令；
-- 首页结构：人设标题行（`AMIA_HELP_PERSONA_TEXT`，空串关闭沿用现有约定）→ 反馈引用块（仅 `AMIA_HELP_GROUP_ID` / `AMIA_HELP_GROUP_URL` 配置有值时输出对应行，不硬编码群号）→「😎😎😎 蓝字 都是可以点的~」→ 输入提示行 → 按插件分组的功能链接行（「 | 」分隔，每行 4 个，客户端自动换行）→ 页码与翻页蓝字链接；
+- 首页结构：人设标题行（`AMIA_HELP_PERSONA_TEXT`，空串关闭沿用现有约定）→ 反馈引用块（仅 `AMIA_HELP_GROUP_ID` / `AMIA_HELP_GROUP_URL` 配置有值时输出对应行，不硬编码群号）→「✨ 蓝字点一下，功能就出发咯~」→ 输入提示行 → 按插件分组的功能链接行（「 | 」分隔，每行 4 个，客户端自动换行）→ 页码与翻页蓝字链接；
 - 插件详情页 / 功能详情页同样用蓝字链接表达功能导航与返回；分页沿用现有窗口机制（`AMIA_HELP_BUTTON_PAGE_SIZE`）；
 - 探测不通过、非 Gensokyo 通道或 `AMIA_HELP_MENU_STYLE=image` 时，走原有图片菜单 / 文本降级路线，行为不变；
 - text 降级（`compat.strip_markdown`）会把 mqqapi 蓝字链接还原为「名称：命令」纯文本，不向用户暴露裸链接。

@@ -16,6 +16,7 @@
 ### 调整
 
 - `gensokyo.py` 仅新增 md 路由接线（`_render_md_menu` 与三级页面适配函数）；构造逻辑全部在 `md_menu.py`。空态文案提取为 `EMPTY_ENTRIES_HINT` 常量，图片路径与 md 菜单共用（字面不变）。
+- 顶部提示文案更换为自家 A 版（用户批准）：「😎😎😎 蓝字 都是可以点的~」→「✨ 蓝字点一下，功能就出发咯~」；输入提示行同步更换为「想打字也行：聊天框里敲 / 开头就能使唤我」（前缀随 `AMIA_HELP_BUTTON_COMMAND_PREFIX` 自适应；默认文案仅 `md_menu.py` 单源）。
 
 ### 修复
 
@@ -25,6 +26,7 @@
 ### 已知
 
 - md 蓝字模式实机点击待用户 /help 验证（mqqapi enter/reply 语义与官方 bot markdown 开通门槛无官方文档，社区源码 Medium-High 置信），已登记 `compatibility.yml`。
+- 实机验证闭环：2026-12-25 用户真实 bot 确认 md 菜单按分组渲染、点击蓝字自动发命令且 bot 响应正常；上一条「待用户 /help 验证」挂账关闭，`compatibility.yml` md_menu 已回填。
 
 ## [2026-12-20] - CI：挂接白皮书规范门禁
 
