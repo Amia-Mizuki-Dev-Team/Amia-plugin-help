@@ -704,8 +704,6 @@ def _template_function(item: Any) -> dict[str, Any]:
         "emoji": _text(_value(item, "emoji")),
         "human": _text(_value(item, "human")),
         "desc": _text(_value(item, "desc", "brief_des", "description", "detail_des")),
-        # 主命令 = 触发词面首词（on_command 主名口径）；首页蓝字直发与人话行同源。
-        "main_command": words[0] if words else "",
         "words_line": _words_line(words),
         "trigger_condition": _text(_value(item, "trigger_condition", "condition")),
         "description": _text(_value(item, "detail_des", "brief_des", "description")),
@@ -713,23 +711,11 @@ def _template_function(item: Any) -> dict[str, Any]:
 
 
 def _md_link_label(item: Any) -> str:
-    """md 功能链接 label：带 emoji 时前缀 emoji（与组头口径一致），无则纯名。"""
+    """md 功能链接 label：带 emoji 时前缀 emoji，无则纯名。"""
 
     entry = _template_function(item)
     emoji = entry["emoji"]
     return f"{emoji} {entry['name']}".strip() if emoji else entry["name"]
-
-
-def _md_direct_command(
-    config: MarkdownHelpConfig, index: int, func_index: int, item: Any
-) -> str:
-    """首页功能蓝字直发命令：主命令 = 触发词面首词（on_command 主名口径，与
-    _template_function 的 words 同源）；纯信息条目无命令字面量时回退详情链接。
-    help 前缀配置只作用于 help 命令本身，直发命令按词面原样。"""
-
-    return _template_function(item)["main_command"] or _command(
-        config, index, func_index
-    )
 
 
 def _info_emoji(info: Any) -> str:
@@ -1274,8 +1260,11 @@ def _md_index_message(
     request: HelpRequest,
     config: MarkdownHelpConfig,
 ) -> Message:
-    """首页 md 路由：插件级窗口复用 _page_window；流式功能链接（无组头行），
-    命令推导复用现有函数。"""
+    """首页 md 路由：插件级窗口复用 _page_window；流式功能链接（无组头行）。
+
+    功能蓝字命令暂回退 /help N M 详情链接：menu_data 推不出语义主命令
+    （取证报告②），待 schema v3 显式 command 字段落地后恢复直发（另阶段）。
+    """
 
     window = _page_window(len(infos), request.page, config.button_page_size)
     if not window.valid:
@@ -1285,9 +1274,7 @@ def _md_index_message(
             links=[
                 MenuLink(
                     label=_md_link_label(item),
-                    command=_md_direct_command(
-                        config, index + 1, func_index + 1, item
-                    ),
+                    command=_command(config, index + 1, func_index + 1),
                 )
                 for func_index, item in enumerate(info.pm_data)
             ],

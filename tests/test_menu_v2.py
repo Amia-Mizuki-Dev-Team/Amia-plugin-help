@@ -111,16 +111,6 @@ class SchemaV2Tests(unittest.TestCase):
         none = self.gensokyo._template_function(_entry(trigger_condition=""))
         self.assertEqual(none["words_line"], "")
 
-    def test_template_function_main_command(self) -> None:
-        # 主命令 = 触发词面首词（on_command 主名口径，单源）；无词面回空串，
-        # 首页蓝字据此回退 /help N M 详情链接。
-        entry = self.gensokyo._template_function(
-            _entry(trigger_condition="查分 / minfo")
-        )
-        self.assertEqual(entry["main_command"], "查分")
-        bare = self.gensokyo._template_function(_entry(trigger_condition=""))
-        self.assertEqual(bare["main_command"], "")
-
     def test_text_folds_forgeable_lines(self) -> None:
         # 审查 Minor-2：md 摘要/_text 路径全串折叠，伪造列表行/标题出局。
         gensokyo = self.gensokyo

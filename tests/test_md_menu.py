@@ -293,13 +293,13 @@ class MdMenuRoutingTests(unittest.TestCase):
         )
         self.assertEqual(message[0].type, "markdown")
         content = _md_content(message)
-        # 流式排版（排版A）：首页无组头链接；功能链接直发主命令（触发词面
-        # 首词），直发命令不带 help 前缀——前缀配置只作用于 help 命令本身。
+        # 流式排版（排版A）：首页无组头链接；功能蓝字暂回退 /help N M 详情
+        # 链接（过渡裁决），前缀配置作用于包括功能链接在内的全部 help 命令。
         self.assertNotIn("[插件甲](mqqapi", content)
         self.assertIn(
-            "[功能一](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E5%88%86&", content
+            "[功能一](mqqapi://aio/inlinecmd?command=%21help%201%201&", content
         )
-        self.assertEqual(_decoded_command(content, "功能一"), "查分")
+        self.assertEqual(_decoded_command(content, "功能一"), "!help 1 1")
 
     def test_router_detail_and_function_pages(self) -> None:
         gensokyo = self.gensokyo
@@ -334,10 +334,9 @@ class MdMenuRoutingTests(unittest.TestCase):
         self.assertIn("[回到首页](mqqapi://aio/inlinecmd?command=/help&", func_content)
 
     def test_router_function_link_includes_emoji(self) -> None:
-        # 审查 Major：功能链接 label 缺 emoji（emoji 只进了组头）。
-        # 有 emoji 时 label 带「emoji 名称」，无 emoji 保持纯名；净化不吞 emoji。
-        # 首页直发：功能一（trigger_condition 查分）直发主命令；功能二无命令
-        # 字面量回退详情链接；二级详情页仍保持 /help N M 查询入口。
+        # 审查 Major：功能链接 label 缺 emoji；有 emoji 时 label 带「emoji 名称」，
+        # 无 emoji 保持纯名；净化不吞 emoji。首页功能蓝字暂回退 /help N M
+        # 详情链接（过渡裁决），索引与详情页链接命令同源。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()
         infos = [
@@ -357,22 +356,19 @@ class MdMenuRoutingTests(unittest.TestCase):
                 infos, gensokyo.HelpRequest(plugin_index=1), config
             )
         )
-        self.assertIn(
-            "[🎉 功能一](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E5%88%86&",
-            index_content,
-        )
-        self.assertIn(
-            "[🎉 功能一](mqqapi://aio/inlinecmd?command=/help%201%201&",
-            detail_content,
-        )
         for content in (index_content, detail_content):
+            self.assertIn(
+                "[🎉 功能一](mqqapi://aio/inlinecmd?command=/help%201%201&",
+                content,
+            )
             self.assertIn(
                 "[功能二](mqqapi://aio/inlinecmd?command=/help%201%202&", content
             )
 
-    def test_router_index_direct_send_parameterized_main_command(self) -> None:
-        # 带参数功能：直发裸主命令 = 词面首词原样（含参数示例），不做参数剥离、
-        # 不起第二套命令推导。
+    def test_router_index_parameterized_entry_links_to_detail(self) -> None:
+        # 带参数功能（转账 <金额>）：首页蓝字暂回退 /help N M 详情链接——
+        # menu_data 推不出语义主命令，不做参数剥离、不起第二套命令推导
+        # （待 schema v3 显式 command 字段落地后恢复直发，另阶段）。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()
         infos = [
@@ -385,11 +381,9 @@ class MdMenuRoutingTests(unittest.TestCase):
             gensokyo._render_md_menu(infos, gensokyo.HelpRequest(), config)
         )
         self.assertIn(
-            "[转账](mqqapi://aio/inlinecmd?command="
-            "%E8%BD%AC%E8%B4%A6%20%3C%E9%87%91%E9%A2%9D%3E&",
-            content,
+            "[转账](mqqapi://aio/inlinecmd?command=/help%201%201&", content
         )
-        self.assertEqual(_decoded_command(content, "转账"), "转账 <金额>")
+        self.assertEqual(_decoded_command(content, "转账"), "/help 1 1")
 
     def test_router_function_detail_title_emoji_and_words_line(self) -> None:
         # 详情标题 emoji 口径 + 别名人话行形态：多命令报主命令、单命令省略、
@@ -650,8 +644,8 @@ class MdMenuDegradationTests(unittest.TestCase):
         _purge_package(cls.package_name)
 
     def test_strip_markdown_restores_inline_cmd_links(self) -> None:
-        # 首页直发后功能链接 command 为主命令；text 降级还原「名称：主命令」，
-        # 翻页/导航链接仍为 /help 命令。
+        # 功能链接命令可为任意命令文本（首页暂回退 /help N M 详情链接）；
+        # text 降级还原「名称：命令」，翻页/导航链接同口径。
         markdown = (
             "[生成B50](mqqapi://aio/inlinecmd?command=b50&enter=&reply=)"
             " 与 [下一页](mqqapi://aio/inlinecmd?command=/help%20--page%202&"
