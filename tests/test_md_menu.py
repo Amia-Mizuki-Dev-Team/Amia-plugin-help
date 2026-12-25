@@ -506,10 +506,11 @@ class MdMenuRoutingTests(unittest.TestCase):
 class EntryArgumentSanitizeTests(unittest.TestCase):
     """入口参数净化回归（2026-12-25 实机 bug：点击蓝字回「没有找到帮助页面」）。
 
-    Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」+ 被引全文
-    拼进消息文本（extract_plain_text 后混入参数尾部）；真 Reply 段则被
-    extract_plain_text 丢弃。双形态 + @bot 文本前缀组合下，/help、/help N、
-    /help N M 与带参数命令的解析必须全正确。
+    三形态：文本 marker「[reply:msg_idx=…]」+ 被引全文（L1/L2/L4，含全角
+    变体「［reply：…］」L5）走 sanitize_help_argument marker 截断；reply 段
+    ＋被引正文独立 text 段（L3/L3b，extract_plain_text 丢 reply 段留被引
+    文本段）走 sanitize_help_message 段边界截断。/help、/help N、/help N M
+    与带参数命令的解析必须全正确。
     """
 
     @classmethod
@@ -561,6 +562,58 @@ class EntryArgumentSanitizeTests(unittest.TestCase):
         request = self._parse(arg)
         self.assertEqual(request.plugin_index, 4)
         self.assertEqual(request.function_index, 2)
+
+    def test_reply_segment_and_quoted_text_form_parses(self) -> None:
+        # 取证真形 L3：网关把引用转成 reply 段＋被引正文独立 text 段，
+        # extract_plain_text 丢 reply 段留被引文本段 → 参数混入被引全文。
+        # 段边界截断遇首个非 text 段即止，得干净「5」。
+        arg = Message(
+            [
+                MessageSegment("text", {"text": "5"}),
+                MessageSegment(
+                    "reply", {"msg_idx": "REFIDX_abc", "content": "被引菜单"}
+                ),
+                MessageSegment("text", {"text": "被引菜单markdown全文"}),
+            ]
+        )
+        self.assertEqual(self.gensokyo.sanitize_help_message(arg), "5")
+        request = self.gensokyo.parse_help_request(
+            self.gensokyo.sanitize_help_message(arg)
+        )
+        self.assertEqual(request, self.gensokyo.HelpRequest(plugin_index=5))
+
+    def test_quoted_text_starting_with_digit_form_parses(self) -> None:
+        # L3b 数字粘连边界：被引正文以数字开头，extract_plain_text 后参数
+        # 成「52026菜单全文」；段边界截断不受数字粘连影响。
+        arg = Message(
+            [
+                MessageSegment("text", {"text": "5"}),
+                MessageSegment("reply", {"msg_idx": "REFIDX_x", "content": "2026"}),
+                MessageSegment("text", {"text": "2026菜单全文"}),
+            ]
+        )
+        request = self.gensokyo.parse_help_request(
+            self.gensokyo.sanitize_help_message(arg)
+        )
+        self.assertEqual(request, self.gensokyo.HelpRequest(plugin_index=5))
+
+    def test_fullwidth_marker_form_parses(self) -> None:
+        # L5 全角 marker 变体：单文本段「5［reply：…］被引…」，无 reply 段；
+        # marker 截断覆盖全角形态，纯字符串入口同口径。
+        arg = Message(
+            [
+                MessageSegment(
+                    "text", {"text": "5［reply：msg_idx=REFIDX_x］被引菜单全文"}
+                ),
+            ]
+        )
+        request = self.gensokyo.parse_help_request(
+            self.gensokyo.sanitize_help_message(arg)
+        )
+        self.assertEqual(request, self.gensokyo.HelpRequest(plugin_index=5))
+        self.assertEqual(
+            self.gensokyo.sanitize_help_argument("4 8［reply：x］引文"), "4 8"
+        )
 
     def test_index_and_pagination_with_marker(self) -> None:
         # /help（空参）与翻页命令带 marker 同样可解析；纯 marker 参数回首页。

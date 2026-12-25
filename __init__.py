@@ -13,7 +13,7 @@ from .gensokyo import (
     HelpRequest,
     parse_help_request,
     render_page_request,
-    sanitize_help_argument,
+    sanitize_help_message,
     should_show_binding_hint,
 )
 
@@ -60,9 +60,10 @@ async def handle_help(
     event: Event,
     args: Message = CommandArg(),
 ) -> None:
-    # 实机（2026-12-25）：点击蓝字后 Gensokyo 把引用以文本形态拼进消息文本，
-    # 须在 parse 前净化；真 Reply 段本就被 extract_plain_text 丢弃。
-    plain_arg = sanitize_help_argument(args.extract_plain_text())
+    # 实机（2026-12-25）：网关把引用转成 reply 段＋被引正文独立 text 段，
+    # extract_plain_text 丢 reply 段却保留被引全文；须在 parse 前做段边界
+    # 截断＋marker 净化（单源见 gensokyo.sanitize_help_message）。
+    plain_arg = sanitize_help_message(args)
     request = parse_help_request(plain_arg)
     if request is None:
         await matcher.finish("没有找到对应的帮助页面，请使用 /help 查看首页。")

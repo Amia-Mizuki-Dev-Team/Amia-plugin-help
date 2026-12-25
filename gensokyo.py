@@ -152,23 +152,41 @@ def parse_help_request(argument: str) -> HelpRequest | None:
     )
 
 
-_REPLY_TEXT_MARKER = "[reply:"
+_REPLY_TEXT_MARKERS = ("[reply:", "［reply：")
 
 
 def sanitize_help_argument(argument: str) -> str:
     """入口参数净化（2026-12-25 实机 bug：点击蓝字回「没有找到对应的帮助页面」）。
 
-    Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」+ 被引全文
-    拼进消息文本，extract_plain_text 后混入参数尾部，parse_help_request 因此
-    返回 None；真 Reply 段本就被 extract_plain_text 丢弃，无须处理。
-    截断自第一个 marker 起的全部尾部。
+    Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」（含全角
+    变体「［reply：…］」，取证 L5）+ 被引全文拼进消息文本，extract_plain_text
+    后混入参数尾部，parse_help_request 因此返回 None；截断自最早 marker 起
+    的全部尾部。纯字符串入口；段形态走 sanitize_help_message。
     """
 
     text = (argument or "").strip()
-    marker_at = text.find(_REPLY_TEXT_MARKER)
-    if marker_at != -1:
-        text = text[:marker_at].strip()
+    positions = [
+        at for marker in _REPLY_TEXT_MARKERS if (at := text.find(marker)) != -1
+    ]
+    if positions:
+        text = text[: min(positions)].strip()
     return text
+
+
+def sanitize_help_message(message: Message) -> str:
+    """段边界截断（取证真形 L3/L3b）：网关把引用转成 reply 段 + 被引正文
+    独立 text 段，extract_plain_text 丢 reply 段却保留被引文本段，参数混入
+    被引全文且全程无 marker。对 CommandArg 消息段迭代，遇首个非 text 段
+    即止，只拼接其前的文本段；marker 截断复用 sanitize_help_argument
+    单一入口，不设第二套副本。
+    """
+
+    parts: list[str] = []
+    for segment in message:
+        if segment.type != "text":
+            break
+        parts.append(str(segment.data.get("text", "")))
+    return sanitize_help_argument("".join(parts))
 
 
 @contextmanager
