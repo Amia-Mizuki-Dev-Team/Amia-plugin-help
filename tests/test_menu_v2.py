@@ -4,6 +4,9 @@
 - human 缺失回退 desc（旧条目不炸）：normalise/template/md 摘要三处断言；
 - 新模板关键结构：1280 容器、oklch(17%) 底、hue260、≤2 字体族、
   prefers-reduced-motion、persona/meta/footer 行、human→desc 回退分支。
+
+schema v3（2026-12-25 消费端）：command/label/order 独立读取与形状容错、
+显式 command 直发词、order 组内稳定排序（用例见 SchemaV2Tests）。
 """
 
 from __future__ import annotations
@@ -145,11 +148,80 @@ class SchemaV2Tests(unittest.TestCase):
         )
         infos = self.gensokyo.collect_help_infos([plugin])
         entry = infos[0].pm_data[0]
-        for key in ("words", "human", "emoji"):
+        for key in ("words", "human", "emoji", "command", "label", "order"):
             self.assertIn(key, entry)
         self.assertEqual(entry["words"], ())
         self.assertEqual(entry["human"], "")
         self.assertEqual(entry["emoji"], "")
+        self.assertEqual(entry["command"], "")
+        self.assertEqual(entry["label"], "")
+        self.assertIsNone(entry["order"])
+
+    def test_v3_keys_read_independently_of_alias_chain(self) -> None:
+        """schema v3：command/label/order 独立键读取（契约 §2），旧别名链一字不变。"""
+        gensokyo = self.gensokyo
+        normalised = gensokyo._normalise_function(
+            _entry(command="上传成绩", label="自定义名", order=2)
+        )
+        self.assertEqual(normalised["command"], "上传成绩")
+        self.assertEqual(normalised["label"], "自定义名")
+        self.assertEqual(normalised["order"], 2)
+        # 旧形态条目（只有 command 无 trigger_condition）：condition=command
+        # 旧行为保持，同词再进直发（契约 §2：同词无害）。
+        legacy = gensokyo._normalise_function({"func": "旧形", "command": "旧词"})
+        self.assertEqual(legacy["trigger_condition"], "旧词")
+        self.assertEqual(legacy["command"], "旧词")
+        # trigger_condition 优先于 command 别名：v3 显式 command 不挤占词面。
+        both = gensokyo._normalise_function(
+            {"func": "双键", "trigger_condition": "绑定 / 解绑", "command": "绑定"}
+        )
+        self.assertEqual(both["trigger_condition"], "绑定 / 解绑")
+        self.assertEqual(both["command"], "绑定")
+
+    def test_v3_template_command_and_label_defaults(self) -> None:
+        # v3 口径（接替旧 main_command=words[0] 断言，旧断言已随 945b869 死代码
+        # 清理移除）：command 显式直发词（校验不过为空串 → md 回退详情链接）；
+        # label 缺省 func；words_line 人话行保持词面口径不变。
+        gensokyo = self.gensokyo
+        with_command = gensokyo._template_function(
+            gensokyo._normalise_function(_entry(command="上传成绩"))
+        )
+        self.assertEqual(with_command["command"], "上传成绩")
+        without = gensokyo._template_function(gensokyo._normalise_function(_entry()))
+        self.assertEqual(without["command"], "")
+        self.assertEqual(without["label"], "群成员通知开关")
+        labeled = gensokyo._template_function(
+            gensokyo._normalise_function(_entry(label="展示名"))
+        )
+        self.assertEqual(labeled["label"], "展示名")
+
+    def test_v3_order_sorts_pm_data_stably(self) -> None:
+        """组内稳定排序键=(order, 声明下标)；order 缺失/非法 → 声明序
+        （缺省值=该条目 list 下标，契约 §2）。"""
+        from nonebot.plugin import PluginMetadata
+
+        plugin = SimpleNamespace(
+            name="sorter",
+            module_name="sorter",
+            metadata=PluginMetadata(
+                name="排序插件",
+                description="",
+                usage="",
+                extra={
+                    "menu_meta": {"family": "amia", "group": "测试"},
+                    "menu_data": [
+                        {"func": "甲", "order": 5},
+                        {"func": "乙"},
+                        {"func": "丙", "order": 1},
+                        {"func": "丁", "order": "bad"},
+                    ],
+                },
+            ),
+        )
+        infos = self.gensokyo.collect_help_infos([plugin])
+        funcs = [entry["func"] for entry in infos[0].pm_data]
+        # 键：乙(1,1) 丙(1,2) 丁(3,3) 甲(5,0) → 乙 丙 丁 甲
+        self.assertEqual(funcs, ["乙", "丙", "丁", "甲"])
 
 
 class RenderPayloadTests(unittest.TestCase):

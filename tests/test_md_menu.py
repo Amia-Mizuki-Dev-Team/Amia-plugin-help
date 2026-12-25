@@ -184,6 +184,24 @@ class MdMenuBuilderTests(unittest.TestCase):
         self.assertEqual(text.splitlines()[0], self.md_menu.BLUE_LINKS_HINT)
         self.assertIn("空态提示文案", text)
 
+    def test_index_md_empty_hint_when_all_groups_empty(self) -> None:
+        # fix-r3 审查遗留：空态门控改 blocks——窗口内全为空组（有插件无条目）
+        # 时也要出空态提示，不能因 groups 非空而吞掉 empty_hint。
+        text = self.md_menu.build_index_md(
+            title="",
+            command_prefix="/",
+            groups=(
+                self.md_menu.MenuGroup(),
+                self.md_menu.MenuGroup(),
+            ),
+            page=1,
+            total_pages=1,
+            total=2,
+            empty_hint="空态提示文案",
+        )
+        self.assertIn("空态提示文案", text)
+        self.assertNotIn("mqqapi", text)
+
     def test_index_md_meta_and_nav_links(self) -> None:
         md_menu = self.md_menu
         nav = [
@@ -293,8 +311,9 @@ class MdMenuRoutingTests(unittest.TestCase):
         )
         self.assertEqual(message[0].type, "markdown")
         content = _md_content(message)
-        # 流式排版（排版A）：首页无组头链接；功能蓝字暂回退 /help N M 详情
-        # 链接（过渡裁决），前缀配置作用于包括功能链接在内的全部 help 命令。
+        # 流式排版（排版A）：首页无组头链接；功能条目无 command 回退
+        # /help N M 详情链接（schema v3 严格制），前缀配置作用于包括详情
+        # 链接在内的全部 help 命令。
         self.assertNotIn("[插件甲](mqqapi", content)
         self.assertIn(
             "[功能一](mqqapi://aio/inlinecmd?command=%21help%201%201&", content
@@ -335,8 +354,8 @@ class MdMenuRoutingTests(unittest.TestCase):
 
     def test_router_function_link_includes_emoji(self) -> None:
         # 审查 Major：功能链接 label 缺 emoji；有 emoji 时 label 带「emoji 名称」，
-        # 无 emoji 保持纯名；净化不吞 emoji。首页功能蓝字暂回退 /help N M
-        # 详情链接（过渡裁决），索引与详情页链接命令同源。
+        # 无 emoji 保持纯名；净化不吞 emoji。首页功能条目无 command 回退
+        # /help N M 详情链接（schema v3 严格制），索引与详情页链接命令同源。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()
         infos = [
@@ -366,15 +385,23 @@ class MdMenuRoutingTests(unittest.TestCase):
             )
 
     def test_router_index_parameterized_entry_links_to_detail(self) -> None:
-        # 带参数功能（转账 <金额>）：首页蓝字暂回退 /help N M 详情链接——
-        # menu_data 推不出语义主命令，不做参数剥离、不起第二套命令推导
-        # （待 schema v3 显式 command 字段落地后恢复直发，另阶段）。
+        # 有意行为变更（契约 §7.6，CHANGELOG 已声明，防后续误判回归）：
+        # v3 禁参数占位直发——command 含 < > 判非法（§3-3）回退 /help N M
+        # 详情链接；不做参数剥离、不起第二套命令推导。断言方向与上一轮
+        # （暂回退详情）一致，但理由从「推不出主命令」变为「占位 command
+        # 被形状校验拒绝」——条目现带显式 command 键。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()
         infos = [
             gensokyo.HelpInfo(
                 name="插件甲",
-                pm_data=({"func": "转账", "trigger_condition": "转账 <金额> / 转账"},),
+                pm_data=(
+                    {
+                        "func": "转账",
+                        "command": "转账 <金额>",
+                        "trigger_condition": "转账 <金额> / 转账",
+                    },
+                ),
             ),
         ]
         content = _md_content(
@@ -384,6 +411,55 @@ class MdMenuRoutingTests(unittest.TestCase):
             "[转账](mqqapi://aio/inlinecmd?command=/help%201%201&", content
         )
         self.assertEqual(_decoded_command(content, "转账"), "/help 1 1")
+
+    def test_router_index_explicit_command_direct_sends(self) -> None:
+        # v3 直发恢复（契约 §4.4）：有合法 command 的条目直发 command 字面量
+        # （不含 bot 前缀，前缀配置只作用于 help 命令本身）；无 command 条目
+        # 仍回退详情链接（严格制单开关）。
+        gensokyo = self.gensokyo
+        config = self.config.MarkdownHelpConfig(command_prefix="!")
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {
+                        "func": "上传",
+                        "command": "上传成绩",
+                        "trigger_condition": "上传成绩 / 导入成绩",
+                    },
+                    {"func": "绑定", "trigger_condition": "绑定水鱼 / 绑定落雪"},
+                ),
+            ),
+        ]
+        content = _md_content(
+            gensokyo._render_md_menu(infos, gensokyo.HelpRequest(), config)
+        )
+        self.assertEqual(_decoded_command(content, "上传"), "上传成绩")
+        self.assertEqual(_decoded_command(content, "绑定"), "!help 1 2")
+
+    def test_router_index_label_override_display_name(self) -> None:
+        # v3 label：蓝字显示名=label（缺省 func），emoji 前缀口径不变；
+        # func 仍是身份键（/help N M 定位与 label 无关）。
+        gensokyo = self.gensokyo
+        config = self.config.MarkdownHelpConfig()
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {
+                        "func": "Manage 接口调用（管理员）",
+                        "command": "ma调用",
+                        "label": "ma调用",
+                        "emoji": "🔧",
+                    },
+                ),
+            ),
+        ]
+        content = _md_content(
+            gensokyo._render_md_menu(infos, gensokyo.HelpRequest(), config)
+        )
+        self.assertIn("[🔧 ma调用](mqqapi://", content)
+        self.assertEqual(_decoded_command(content, "🔧 ma调用"), "ma调用")
 
     def test_router_function_detail_title_emoji_and_words_line(self) -> None:
         # 详情标题 emoji 口径 + 别名人话行形态：多命令报主命令、单命令省略、
@@ -450,6 +526,17 @@ class MdMenuRoutingTests(unittest.TestCase):
         config = self.config.MarkdownHelpConfig()
         message = gensokyo._render_md_menu([], gensokyo.HelpRequest(), config)
         self.assertIn(gensokyo.EMPTY_ENTRIES_HINT, _md_content(message))
+
+    def test_router_index_all_empty_plugins_shows_hint(self) -> None:
+        # 路由级空态：窗口内插件全部无条目（pm_data 空）→ 空态提示仍出现
+        # （empty_hint 门控用 blocks，fix-r3 审查遗留）。
+        gensokyo = self.gensokyo
+        config = self.config.MarkdownHelpConfig()
+        infos = [gensokyo.HelpInfo(name="插件甲", pm_data=())]
+        content = _md_content(
+            gensokyo._render_md_menu(infos, gensokyo.HelpRequest(), config)
+        )
+        self.assertIn(gensokyo.EMPTY_ENTRIES_HINT, content)
 
     def test_render_page_request_routes_md_when_probe_passes(self) -> None:
         gensokyo = self.gensokyo

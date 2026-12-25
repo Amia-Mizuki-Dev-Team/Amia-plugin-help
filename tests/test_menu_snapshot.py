@@ -10,7 +10,11 @@ skipTest（单仓运行不误红）。断言组：
   menu_data 声明自身的字面量与各仓 tests/ 目录均不计入候选（防恒真/稀释）；
 - (d) 重复=0：同仓 func 名唯一，跨仓 (group, func) 组合唯一。
   口径说明：跨仓同词允许（菜单按仓分页，不构成可见重复），可见重复的形态是
-  同分组同功能名，故比对键取 (group, func) 而非设计行文里的 (name, trigger)。
+  同分组同功能名，故比对键取 (group, func) 而非设计行文里的 (name, trigger)；
+- (f)(g)(h) schema v3 显式 command 三组静态断言（契约 §5 E2-E4）：command 须
+  ∈ 注册面（主名+别名+regex 字面词+手工登记表）、∉ 墓碑豁免表、∈ 该条目自身
+  词面；REGEX_ONLY 白名单仓豁免 (b) 但不豁免 (f)——coach 正是最需要 command
+  的仓，其注册面全靠 regex 字面词扫描（E1）。
 
 排除项：maimaidx 的 ``command/mai_theme.py`` 死模块不进覆盖面。
 """
@@ -53,6 +57,10 @@ EXCLUDED_COMMAND_FILES: dict[str, set[str]] = {
 TOMBSTONED_COMMANDS: dict[str, set[str]] = {
     "Amia-plugin-economy": {"赛季", "赛季任务"},
 }
+# E5（契约 §5）：on_message 自定义规则词手工登记表——welcome 类自定义规则
+# （welcome 的 _is_toggle_command_rule、maimaidx 的 is_now_playing_guess_music）
+# 词面 AST 不可枚举，按契约口径豁免 (f)；首批为空，将来迁移对应仓时按仓登记。
+MANUAL_RULE_WORDS: dict[str, set[str]] = {}
 # 自然语/正则入口仓：豁免 (b) 的词面比对，(c)(d) 仍强制。
 # 口径对齐设计 §6：coach 全正则、maimaidx 含正则条目；qbind 不豁免——
 # 其登记词全走 on_command，(b) 全词比对实测通过，无须白名单。
@@ -155,9 +163,17 @@ def _command_literals(node: ast.Call) -> set[str]:
     return words
 
 
-def _scan_commands(root: Path, excluded: set[str]) -> tuple[set[str], int]:
+def _scan_commands(root: Path, excluded: set[str]) -> tuple[set[str], set[str]]:
+    """E1：返回 (on_command 主名+别名, regex 字面词)。
+
+    regex 口径覆盖 nonebot ``on_regex`` 与 coach 自定义 ``on_plain_regex``
+    （coach 正则仓全部条目走后者，mains=0，command 校验全靠本扫描）；
+    pattern 常量按同文件内赋值解析（如 DAILY_PATTERN）。第二返回值只进
+    (f) 注册面断言，不并入 test_b 词面覆盖比对的 commands——economy 有
+    on_regex 但不在 REGEX_ONLY 豁免名单，合并会误红。
+    """
     commands: set[str] = set()
-    regex_count = 0
+    regex_words: set[str] = set()
     for py in sorted(root.rglob("*.py")):
         if any(bad in py.parts for bad in ("__pycache__", ".venv", "tests")):
             continue
@@ -173,9 +189,22 @@ def _scan_commands(root: Path, excluded: set[str]) -> tuple[set[str], int]:
             name = _callable_name(node.func)
             if name == "on_command":
                 commands |= _command_literals(node)
-            elif name == "on_regex":
-                regex_count += 1
-    return commands, regex_count
+            elif name in ("on_regex", "on_plain_regex"):
+                regex_words |= _pattern_words(node, tree)
+    return commands, regex_words
+
+
+def _pattern_words(node: ast.Call, tree: ast.AST) -> set[str]:
+    """取 on_regex/on_plain_regex 的 pattern 实参字面词；非常量或跨模块引用不提取。"""
+    if not node.args:
+        return set()
+    argument = node.args[0]
+    pattern = _const(argument)
+    if pattern is None and isinstance(argument, ast.Name):
+        pattern = _const(_resolve_name(tree, argument.id))
+    if not isinstance(pattern, str):
+        return set()
+    return set(_regex_literal_words(pattern))
 
 
 def _declared_menu_ids(tree: ast.AST) -> set[int]:
@@ -231,6 +260,54 @@ def _strip_regex(word: str) -> list[str]:
     return [part.strip() for part in parts if part.strip()] or [word]
 
 
+_REGEX_META_CHARS = "()[\\]{}|*+?.^$"  # 与 _strip_regex 同一元字符类
+_REGEX_CLASS_ESCAPES = set("dDwWsSbBnrtvf0123456789")  # 类转义与反向引用 → 分隔
+
+
+def _regex_literal_words(pattern: str) -> list[str]:
+    """E1：正则 pattern 剥转义取字面词（研究员注册面扫描法的测试化）。
+
+    口径：元字符类与 _strip_regex 相同；转义字面字符原样保留（如
+    「待收 SSS\\+」→「待收 SSS+」，词内空格保留）；类转义（\\s \\d \\w 等）
+    视为分隔不入词。「(?:」非捕获组的冒号不在元字符类内，属组语法残留，
+    提取时剥前导冒号（现生态无字面以冒号开头的命令词）。未知转义按字面
+    字符保留（现有仓无此形态）。
+    """
+    tokens: list[str] = []
+    current: list[str] = []
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "\\":
+            if index + 1 < len(pattern):
+                following = pattern[index + 1]
+                if following in _REGEX_CLASS_ESCAPES:
+                    if current:
+                        tokens.append("".join(current))
+                        current = []
+                else:
+                    current.append(following)
+                index += 2
+                continue
+            if current:
+                tokens.append("".join(current))
+                current = []
+            index += 1
+            continue
+        if char in _REGEX_META_CHARS:
+            if current:
+                tokens.append("".join(current))
+                current = []
+            index += 1
+            continue
+        current.append(char)
+        index += 1
+    if current:
+        tokens.append("".join(current))
+    stripped = [token.strip().lstrip(":") for token in tokens]
+    return [token for token in stripped if token]
+
+
 def _menu_words(entries: list[dict[str, Any]]) -> set[str]:
     """设计 §1 口径：trigger_condition 以 " / " 分隔为登记词；
     schema v2 逐字键 words[] 的列表项同样计入登记词面。"""
@@ -258,7 +335,7 @@ def _repo_view(repo: str) -> dict[str, Any]:
     extra = _extra_node(root)
     meta, entries = _read_menu(extra)
     words = _menu_words(entries)
-    commands, _ = _scan_commands(
+    commands, regex_words = _scan_commands(
         root, EXCLUDED_COMMAND_FILES.get(repo, set())
     )
     view = {
@@ -267,6 +344,7 @@ def _repo_view(repo: str) -> dict[str, Any]:
         "entries": entries,
         "words": words,
         "commands": commands,
+        "regex_words": regex_words,
         "strings": _repo_strings(root),
     }
     _REPO_CACHE[repo] = view
@@ -393,6 +471,56 @@ class MenuSnapshotTests(unittest.TestCase):
             # "全新幽灵" 只存在于 menu_data 声明自身，必须被点名。
             self.assertEqual(ghosts, ["全新幽灵"])
 
+    def test_f_explicit_command_is_registered(self) -> None:
+        """E2：显式 v3 command 必须 ∈ 该仓注册面（主名+别名+regex 字面词+手工登记表）。
+
+        REGEX_ONLY_REPOS 豁免 test_b 但不豁免本断言——coach 正则仓的 command
+        校验全靠 regex 字面词扫描。
+        """
+        for repo, view in self._views():
+            surface = (
+                view["commands"]
+                | view["regex_words"]
+                | MANUAL_RULE_WORDS.get(repo, set())
+            )
+            unregistered = sorted(
+                entry["command"]
+                for entry in view["entries"]
+                if isinstance(entry.get("command"), str)
+                and entry["command"]
+                and entry["command"] not in surface
+            )
+            self.assertEqual(
+                unregistered, [], msg=f"{repo} 显式 command 未注册：{unregistered}"
+            )
+
+    def test_g_explicit_command_not_tombstoned(self) -> None:
+        """E3：墓碑词不得直发（撞墓碑=红灯，实现者须换词或删键）。"""
+        for repo, view in self._views():
+            tombstoned = TOMBSTONED_COMMANDS.get(repo, set())
+            hits = sorted(
+                entry["command"]
+                for entry in view["entries"]
+                if isinstance(entry.get("command"), str)
+                and entry["command"] in tombstoned
+            )
+            self.assertEqual(hits, [], msg=f"{repo} 显式 command 撞墓碑：{hits}")
+
+    def test_h_explicit_command_in_own_menu_words(self) -> None:
+        """E4：command 须同时登记进该条目自身 trigger_condition/words，
+        防「直发词不在触发提示里」。"""
+        for repo, view in self._views():
+            mismatches = sorted(
+                entry["command"]
+                for entry in view["entries"]
+                if isinstance(entry.get("command"), str)
+                and entry["command"]
+                and entry["command"] not in _menu_words([entry])
+            )
+            self.assertEqual(
+                mismatches, [], msg=f"{repo} 显式 command 不在自身词面：{mismatches}"
+            )
+
 
 class GateBehaviorTests(unittest.TestCase):
     """闸行为单测（设计 §6(e) 进程内面）：合成加载 help 包并喂假插件。
@@ -479,6 +607,76 @@ class GateBehaviorTests(unittest.TestCase):
         ):
             infos = self.gensokyo.collect_help_infos([foreign])
         self.assertEqual([info.name for info in infos], ["插件 third-party"])
+
+
+class SchemaV3ToleranceTests(unittest.TestCase):
+    """E6（契约 §5）：schema v3 形状容错——运行时只做形状校验，非法键产生缺省。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import nonebot
+
+        nonebot.init()
+        cls.package_name = "amia_help_schema_v3_tol_test"
+        spec = importlib.util.spec_from_file_location(
+            cls.package_name,
+            PLUGIN_ROOT / "__init__.py",
+            submodule_search_locations=[str(PLUGIN_ROOT)],
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[cls.package_name] = module
+        spec.loader.exec_module(module)
+        cls.gensokyo = sys.modules[f"{cls.package_name}.gensokyo"]
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        for name in list(sys.modules):
+            if name == cls.package_name or name.startswith(cls.package_name + "."):
+                sys.modules.pop(name, None)
+
+    def test_order_invalid_types_fall_back_to_declaration_order(self) -> None:
+        for bad in ("3", 3.5, True, None):
+            entry = self.gensokyo._normalise_function({"func": "甲", "order": bad})
+            self.assertIsNone(entry["order"], msg=f"order={bad!r}")
+
+    def test_label_non_str_falls_back_to_func(self) -> None:
+        for bad in (123, None, ["甲"], ""):
+            entry = self.gensokyo._template_function(
+                self.gensokyo._normalise_function({"func": "功能甲", "label": bad})
+            )
+            self.assertEqual(entry["label"], "功能甲", msg=f"label={bad!r}")
+
+    def test_command_invalid_shapes_fall_back_to_empty(self) -> None:
+        normalise = self.gensokyo._normalise_function
+        for bad in ("", "   ", "转账 <金额>", "转账>金额", 123, None, b"bytes"):
+            self.assertEqual(
+                normalise({"func": "甲", "command": bad})["command"],
+                "",
+                msg=f"command={bad!r}",
+            )
+        # 单行口径（§3-4）：换行经 _text 折叠为空格，折叠后仍合法则用
+        self.assertEqual(
+            normalise({"func": "甲", "command": "待收\nSSS+"})["command"],
+            "待收 SSS+",
+        )
+
+    def test_command_with_space_is_valid_for_direct_send(self) -> None:
+        entry = self.gensokyo._normalise_function(
+            {
+                "func": "待收 SSS+",
+                "command": "待收 SSS+",
+                "trigger_condition": "待收 SSS+ / 待收 AP",
+            }
+        )
+        self.assertEqual(entry["command"], "待收 SSS+")
+
+    def test_md_direct_command_falls_back_without_valid_command(self) -> None:
+        config = self.gensokyo.MarkdownHelpConfig()
+        direct = self.gensokyo._md_direct_command
+        self.assertEqual(direct(config, 2, 3, {"command": "待收 SSS+"}), "待收 SSS+")
+        self.assertEqual(direct(config, 2, 3, {"command": "转账 <金额>"}), "/help 2 3")
+        self.assertEqual(direct(config, 2, 3, {}), "/help 2 3")
 
 
 if __name__ == "__main__":

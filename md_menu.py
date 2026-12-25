@@ -92,8 +92,10 @@ def build_index_md(  # noqa: PLR0913
         lines.append(feedback_quote)
     lines.append(BLUE_LINKS_HINT)
     lines.append(_typing_hint(command_prefix))
-    if groups:
-        blocks = [_link_lines(group.links) for group in groups if group.links]
+    # 空态门控用 blocks（fix-r3 审查遗留）：窗口内全为空组时也要出空态提示，
+    # 不能因 groups 非空而吞掉 empty_hint。
+    blocks = [_link_lines(group.links) for group in groups if group.links]
+    if blocks:
         for index, block in enumerate(blocks):
             if index:
                 lines.append("")

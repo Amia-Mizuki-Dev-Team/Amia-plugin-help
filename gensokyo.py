@@ -436,6 +436,36 @@ def _entry_words(item: Any, condition: str) -> tuple[str, ...]:
     return tuple(_text(part) for part in _WORDS_SPLIT.split(condition) if _text(part))
 
 
+def _v3_command(value: Any) -> str:
+    """schema v3 显式直发 command 形状校验（契约 §3）：非法返回空串（→ 回退详情）。
+
+    非 str（含 bytes）/ 折叠后为空 / 含 ``<`` 或 ``>``（参数占位）→ 空串；
+    多行经 _text 折叠为单行后仍合法则用（防御性，不额外拒）。
+    """
+    if not isinstance(value, str):
+        return ""
+    text = _text(value)
+    if not text or "<" in text or ">" in text:
+        return ""
+    return text
+
+
+def _v3_label(value: Any) -> str:
+    """schema v3 显示名：非 str / 折叠后为空 → 空串（消费方回退 func 缺省）。"""
+    if not isinstance(value, str):
+        return ""
+    return _text(value)
+
+
+def _v3_order(value: Any) -> int | None:
+    """schema v3 组内排序值：非 int（含 bool——Python 中 bool ⊂ int，须显式排除）
+    → None（→ 声明序）。
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
 def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, Any] | None:
     name = _text(_value(item, "func", "name", "title"), fallback)
     if not name:
@@ -460,6 +490,12 @@ def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, 
         "emoji": _text(_value(item, "emoji")),
         "brief_des": brief,
         "detail_des": detail or brief,
+        # schema v3 三键独立读取（契约 §2）：不经 trigger_condition/condition/command
+        # 旧别名链（防旧别名碰撞）；旧链一字不变——旧形态条目（只有 command 无
+        # trigger_condition）condition 仍等于 command，同词再进直发，无害。
+        "command": _v3_command(_value(item, "command", default=None)),
+        "label": _v3_label(_value(item, "label", default=None)),
+        "order": _v3_order(_value(item, "order", default=None)),
     }
 
 
@@ -515,10 +551,24 @@ def _plugin_to_info(plugin: Any) -> HelpInfo | None:  # noqa: C901
         raw_functions, (str, bytes, bytearray)
     ):
         raw_functions = []
+    declared: list[tuple[int, dict[str, Any]]] = [
+        (index, normalised)
+        for index, item in enumerate(raw_functions)
+        if (normalised := _normalise_function(item)) is not None
+    ]
+    # schema v3 组内稳定排序：键=(order, 声明下标)；order 缺失/非法 →
+    # 按声明序（缺省值=该条目 list 下标，契约 §2）。单点生效于全部
+    # 路径（md/图片/键盘/文本摘要）；order 改变 pm_data 顺序 →
+    # /help N M 编号随之变（展示与导航同源）。
     functions = [
         normalised
-        for item in raw_functions
-        if (normalised := _normalise_function(item)) is not None
+        for _, normalised in sorted(
+            declared,
+            key=lambda pair: (
+                pair[1]["order"] if pair[1]["order"] is not None else pair[0],
+                pair[0],
+            ),
+        )
     ]
     if not functions:
         summary = _usage_summary(usage, description)
@@ -534,6 +584,9 @@ def _plugin_to_info(plugin: Any) -> HelpInfo | None:  # noqa: C901
                     "emoji": "",
                     "brief_des": summary,
                     "detail_des": usage or description or summary,
+                    "command": "",
+                    "label": "",
+                    "order": None,
                 }
             ]
     return HelpInfo(
@@ -699,23 +752,44 @@ def _words_line(words: Sequence[str]) -> str:
 
 def _template_function(item: Any) -> dict[str, Any]:
     words = _entry_words(item, _text(_value(item, "trigger_condition", "condition")))
+    name = _text(_value(item, "func", "name"), "插件说明")
     return {
-        "name": _text(_value(item, "func", "name"), "插件说明"),
+        "name": name,
         "emoji": _text(_value(item, "emoji")),
         "human": _text(_value(item, "human")),
         "desc": _text(_value(item, "desc", "brief_des", "description", "detail_des")),
         "words_line": _words_line(words),
         "trigger_condition": _text(_value(item, "trigger_condition", "condition")),
         "description": _text(_value(item, "detail_des", "brief_des", "description")),
+        # schema v3：显式直发 command（形状校验不过为空串 → md 首页回退详情
+        # 链接）与显示名 label（缺省 func；func 仍是身份键，/help N M 定位不变）。
+        "command": _v3_command(_value(item, "command", default=None)),
+        "label": _v3_label(_value(item, "label", default=None)) or name,
     }
 
 
 def _md_link_label(item: Any) -> str:
-    """md 功能链接 label：带 emoji 时前缀 emoji，无则纯名。"""
+    """md 功能链接 label：带 emoji 时前缀 emoji，无则纯名；显示名取 schema v3
+    label（缺省 func）。"""
 
     entry = _template_function(item)
     emoji = entry["emoji"]
-    return f"{emoji} {entry['name']}".strip() if emoji else entry["name"]
+    return f"{emoji} {entry['label']}".strip() if emoji else entry["label"]
+
+
+def _md_direct_command(
+    config: MarkdownHelpConfig, index: int, func_index: int, item: Any
+) -> str:
+    """首页功能蓝字直发（schema v3 严格制）：有合法 command 直发 command 字面量
+    （不含 bot 前缀，按词面原样，quote 编码由 md_menu.inline_cmd_link 负责）；
+    否则回退 /help N M 详情链接——不做词面推导、不起第二套命令推导。
+    index/func_index 为调用方传入的 1-based 序号（与旧签名一致）。
+    """
+
+    command = _v3_command(_value(item, "command", default=None))
+    if command:
+        return command
+    return _command(config, index, func_index)
 
 
 def _info_emoji(info: Any) -> str:
@@ -1262,8 +1336,9 @@ def _md_index_message(
 ) -> Message:
     """首页 md 路由：插件级窗口复用 _page_window；流式功能链接（无组头行）。
 
-    功能蓝字命令暂回退 /help N M 详情链接：menu_data 推不出语义主命令
-    （取证报告②），待 schema v3 显式 command 字段落地后恢复直发（另阶段）。
+    功能蓝字直发（schema v3）：有合法 command 的条目直发 command 字面量；
+    无 command（或形状非法）回退 /help N M 详情链接（严格制，不做词面推导）。
+    二级/三级页、键盘、图片路径保持全详情链接（契约 §4.7）。
     """
 
     window = _page_window(len(infos), request.page, config.button_page_size)
@@ -1274,7 +1349,7 @@ def _md_index_message(
             links=[
                 MenuLink(
                     label=_md_link_label(item),
-                    command=_command(config, index + 1, func_index + 1),
+                    command=_md_direct_command(config, index + 1, func_index + 1, item),
                 )
                 for func_index, item in enumerate(info.pm_data)
             ],
