@@ -9,13 +9,14 @@
 - schema v3 第四键 `home`（条目级可选 bool）：`_v3_home` 形状校验（非 bool → None＝缺省，非法值按契约忽略不触发申报制），`_normalise_function` 独立读取；说明行回退条目（「插件说明」）补 home 缺省键，保持与 `_normalise_function` 输出 shape 对称。
 - 首页入选申报制（lead 裁决口径）：插件组内任一条目带显式 home 键 → 该组走申报制（home=true 上首页，false/缺省不上）；整组零 home 键 → `AMIA_HELP_HOME_FALLBACK` 兜底名单按 func 名匹配（casefold）；兜底配置显式空串（含纯空白）＝全组展示（兼容口径）。入选返回原始 pm_data 下标，`/help N M` 回退链接编号与详情页位置一致（不错位）。
 - `AMIA_HELP_HOME_FALLBACK` 配置（逗号分隔 func 名名单；默认 9 条 curated 名单 `账户,交易,转账与对战,B50 与 AP50 出图,谱面与分数线查询,曲目检索,个人身份绑定,群成员通知开关,登录设备管理`，部署方可改，空串＝全显；`config.home_fallback_funcs` 单点解析，未设置与显式空串区分）。
-- 首页底部二级插件门（`_md_plugin_gate_link`）：每插件组一条 `/help N` 蓝字（label＝插件名＋既有 emoji 口径，command 与键盘按钮 action.data 同源），每行 4 个满行排；门按窗口作用域（与功能区同窗口，翻页语义不变），保证零 home 组（如 Manage-T）仍可达。
+- 首页底部二级插件门（`_md_plugin_gate_link`）：每插件组一条 `/help N` 蓝字（label＝插件名＋既有 emoji 口径，command 与键盘按钮 action.data 同源），每行 4 个满行排；门按窗口作用域（与功能区同窗口，翻页语义不变），保证零入选组（申报全 false 或兜底未命中，如 Manage-T）仍可达。
 - 测试：申报组过滤 / 零键组兜底匹配（默认名单＋自定义名单）/ 兜底空串全显 / 非法 home 容错（路由级＋E6 形状级）/ 跨组连续满行无孤行 / 二级门 4/行 / 二级页全量不受 home 影响 / home_fallback_funcs 配置解析；旧用例不删——5 个旧路由用例夹具补 home=true（夹具注释注明理由）。
 
 ### 调整
 
 - **有意行为变更**（防后续误判回归）：首页功能区由「全量条目按组展示」改为「只收 home 入选条目」；排版由「插件组之间空一行」改为跨组连续满行（每行 4 个、组间无空行、末行可不足）——`test_index_md_flows_without_group_headers` 断言按新口径更新（旧用例不删，注释注明理由）；`test_router_reuses_command_derivation_with_prefix` 的「首页无插件蓝字」断言随二级插件门失效（插件蓝字以门链接重现），同注释更新。
 - 二级插件页/三级功能页/键盘/图片路径全量不变（home 只影响首页）。
+- 文档同步（终轮审查批）：README 首页排版口径改「跨组连续满行、组间无空行、末行可不足」并补二级门一句；README 配置表与 .env 示例补 `AMIA_HELP_HOME_FALLBACK` 行；「零 home 组」措辞改「零入选组（申报全 false 或兜底未命中，如 Manage-T）」（本文件 / README / compatibility.yml）；compatibility.yml known_issues 单列「首页满行观感实机待验」；兜底名单解析测试钉完整 9 条 frozenset。
 
 ### 已知
 
