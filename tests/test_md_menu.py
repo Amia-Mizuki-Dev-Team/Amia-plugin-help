@@ -108,20 +108,19 @@ class MdMenuBuilderTests(unittest.TestCase):
         self.assertEqual(lines[0], "标题行")
         self.assertIn(md_menu.BLUE_LINKS_HINT, text)
         self.assertIn("想打字也行：聊天框里敲 / 开头就能使唤我", text)
-        # 流式排版（用户选定排版A）：无组头链接；功能蓝字每行 4 个「 | 」
-        # 分隔，插件组之间空一行；空组不占行不产生空行（单功能组不再占两行）。
+        # 口径更新（2026-12-25 home 入选轮，旧用例不删）：首页由「插件组之间
+        # 空一行」改为跨组连续满行——7 条功能蓝字段流排成 4+3 两行，组间无
+        # 空行、无孤行（旧 3 行 4/2/1+组间空行断言随新排版失效）。
         self.assertNotIn("[插件甲](", text)
         self.assertNotIn("[插件乙](", text)
         func_lines = [line for line in lines if "功能" in line and "mqqapi" in line]
-        self.assertEqual(len(func_lines), 3)
+        self.assertEqual(len(func_lines), 2)
         self.assertEqual(func_lines[0].count("]("), md_menu.MD_LINKS_PER_LINE)
-        self.assertEqual(func_lines[1].count("]("), 2)
-        self.assertEqual(func_lines[2].count("]("), 1)
+        self.assertEqual(func_lines[1].count("]("), 3)
         self.assertIn(" | ", func_lines[0])
-        blank_at = lines.index(func_lines[1]) + 1
-        self.assertEqual(lines[blank_at], "")
-        self.assertIn("功能7", lines[blank_at + 1])
-        self.assertEqual(lines[-1], func_lines[2])
+        # 跨组连续：第二组的 功能7 与第一组同流排布，组间无空行。
+        self.assertEqual(lines.index(func_lines[1]), lines.index(func_lines[0]) + 1)
+        self.assertEqual(lines[-1], func_lines[1])
         self.assertNotIn("第 1 / 1 页", text)
 
     def test_feedback_quote_only_when_configured(self) -> None:
@@ -227,6 +226,64 @@ class MdMenuBuilderTests(unittest.TestCase):
             text,
         )
 
+    def test_index_md_flows_cross_group_without_orphan_lines(self) -> None:
+        # 2026-12-25 home 入选轮新排版：跨组连续满行、每行 4 个、组间无空行；
+        # 仅末行可不足（5 条 → 4+1），中途无孤行。
+        md_menu = self.md_menu
+        groups = [
+            md_menu.MenuGroup(
+                links=tuple(
+                    md_menu.MenuLink(f"甲{i}", f"/help 1 {i}") for i in range(1, 4)
+                ),
+            ),
+            md_menu.MenuGroup(
+                links=tuple(
+                    md_menu.MenuLink(f"乙{i}", f"/help 2 {i}") for i in range(1, 3)
+                ),
+            ),
+        ]
+        text = md_menu.build_index_md(
+            title="",
+            command_prefix="/",
+            groups=groups,
+            page=1,
+            total_pages=1,
+            total=2,
+        )
+        lines = text.splitlines()
+        func_lines = [line for line in lines if "mqqapi" in line]
+        self.assertEqual(len(func_lines), 2)
+        self.assertEqual(func_lines[0].count("]("), md_menu.MD_LINKS_PER_LINE)
+        self.assertEqual(func_lines[1].count("]("), 1)
+        self.assertEqual(lines.index(func_lines[1]), lines.index(func_lines[0]) + 1)
+
+    def test_index_md_plugin_gate_links_four_per_line(self) -> None:
+        # 二级插件门（2026-12-25 home 入选轮）：每插件组一条 /help N 蓝字，
+        # 同样 4/行满行；功能区为空时门照出（零 home 组仍可达）。
+        md_menu = self.md_menu
+        gate = tuple(md_menu.MenuLink(f"插件{i}", f"/help {i}") for i in range(1, 6))
+        text = md_menu.build_index_md(
+            title="",
+            command_prefix="/",
+            groups=(),
+            page=1,
+            total_pages=1,
+            total=5,
+            empty_hint="空态提示文案",
+            plugin_links=gate,
+        )
+        lines = text.splitlines()
+        self.assertIn("空态提示文案", text)
+        gate_lines = [line for line in lines if "插件" in line and "mqqapi" in line]
+        self.assertEqual(len(gate_lines), 2)
+        self.assertEqual(gate_lines[0].count("]("), md_menu.MD_LINKS_PER_LINE)
+        self.assertEqual(gate_lines[1].count("]("), 1)
+        self.assertEqual(lines.index(gate_lines[1]), lines.index(gate_lines[0]) + 1)
+        self.assertIn(
+            "[插件1](mqqapi://aio/inlinecmd?command=/help%201&enter=&reply=)",
+            text,
+        )
+
     def test_detail_and_function_md(self) -> None:
         md_menu = self.md_menu
         detail = md_menu.build_detail_md(
@@ -289,6 +346,9 @@ class MdMenuRoutingTests(unittest.TestCase):
 
     def _infos(self) -> list:
         gensokyo = self.gensokyo
+        # home 申报制口径（2026-12-25 入选轮）：首页功能区只收 home 入选条目
+        # ——夹具条目显式 home=true，旧用例断言（直发/回退/emoji）在申报制下
+        # 运行，意图不变。
         return [
             gensokyo.HelpInfo(
                 name="插件甲",
@@ -297,10 +357,14 @@ class MdMenuRoutingTests(unittest.TestCase):
                         "func": "功能一",
                         "trigger_condition": "查分 / minfo",
                         "human": "发送「查分」看 b50",
+                        "home": True,
                     },
                 ),
             ),
-            gensokyo.HelpInfo(name="插件乙", pm_data=({"func": "功能二"},)),
+            gensokyo.HelpInfo(
+                name="插件乙",
+                pm_data=({"func": "功能二", "home": True},),
+            ),
         ]
 
     def test_router_reuses_command_derivation_with_prefix(self) -> None:
@@ -311,14 +375,16 @@ class MdMenuRoutingTests(unittest.TestCase):
         )
         self.assertEqual(message[0].type, "markdown")
         content = _md_content(message)
-        # 流式排版（排版A）：首页无组头链接；功能条目无 command 回退
-        # /help N M 详情链接（schema v3 严格制），前缀配置作用于包括详情
-        # 链接在内的全部 help 命令。
-        self.assertNotIn("[插件甲](mqqapi", content)
+        # 口径更新（2026-12-25 home 入选轮，旧用例不删）：插件蓝字以二级插件
+        # 门链接（/help N，前缀同源）重新出现于首页底部——旧断言「首页无插件
+        # 组头蓝字」随门失效；功能区仍无组头，功能条目无 command 回退
+        # /help N M 详情链接（schema v3 严格制），前缀配置作用于包括详情链接
+        # 在内的全部 help 命令。
         self.assertIn(
             "[功能一](mqqapi://aio/inlinecmd?command=%21help%201%201&", content
         )
         self.assertEqual(_decoded_command(content, "功能一"), "!help 1 1")
+        self.assertEqual(_decoded_command(content, "插件甲"), "!help 1")
 
     def test_router_detail_and_function_pages(self) -> None:
         gensokyo = self.gensokyo
@@ -362,8 +428,15 @@ class MdMenuRoutingTests(unittest.TestCase):
             gensokyo.HelpInfo(
                 name="插件甲",
                 pm_data=(
-                    {"func": "功能一", "emoji": "🎉", "trigger_condition": "查分"},
-                    {"func": "功能二"},
+                    # home=true：首页入选申报制夹具口径（2026-12-25 入选轮），
+                    # emoji 前缀断言意图不变。
+                    {
+                        "func": "功能一",
+                        "emoji": "🎉",
+                        "trigger_condition": "查分",
+                        "home": True,
+                    },
+                    {"func": "功能二", "home": True},
                 ),
             ),
         ]
@@ -392,6 +465,8 @@ class MdMenuRoutingTests(unittest.TestCase):
         # 被形状校验拒绝」——条目现带显式 command 键。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()
+        # home=true：入选申报制夹具口径（2026-12-25 入选轮），占位 command
+        # 拒绝断言意图不变。
         infos = [
             gensokyo.HelpInfo(
                 name="插件甲",
@@ -400,6 +475,7 @@ class MdMenuRoutingTests(unittest.TestCase):
                         "func": "转账",
                         "command": "转账 <金额>",
                         "trigger_condition": "转账 <金额> / 转账",
+                        "home": True,
                     },
                 ),
             ),
@@ -418,6 +494,8 @@ class MdMenuRoutingTests(unittest.TestCase):
         # 仍回退详情链接（严格制单开关）。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig(command_prefix="!")
+        # home=true：入选申报制夹具口径（2026-12-25 入选轮），直发/详情回退
+        # 两形态断言意图不变。
         infos = [
             gensokyo.HelpInfo(
                 name="插件甲",
@@ -426,8 +504,13 @@ class MdMenuRoutingTests(unittest.TestCase):
                         "func": "上传",
                         "command": "上传成绩",
                         "trigger_condition": "上传成绩 / 导入成绩",
+                        "home": True,
                     },
-                    {"func": "绑定", "trigger_condition": "绑定水鱼 / 绑定落雪"},
+                    {
+                        "func": "绑定",
+                        "trigger_condition": "绑定水鱼 / 绑定落雪",
+                        "home": True,
+                    },
                 ),
             ),
         ]
@@ -442,6 +525,8 @@ class MdMenuRoutingTests(unittest.TestCase):
         # func 仍是身份键（/help N M 定位与 label 无关）。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()
+        # home=true：入选申报制夹具口径（2026-12-25 入选轮），label 覆盖断言
+        # 意图不变。
         infos = [
             gensokyo.HelpInfo(
                 name="插件甲",
@@ -451,6 +536,7 @@ class MdMenuRoutingTests(unittest.TestCase):
                         "command": "ma调用",
                         "label": "ma调用",
                         "emoji": "🔧",
+                        "home": True,
                     },
                 ),
             ),
@@ -587,6 +673,168 @@ class MdMenuRoutingTests(unittest.TestCase):
             )
         self.assertEqual(message, "image-path")
         self.assertEqual(seen["title"], "帮助菜单")
+
+
+class HomeCurationTests(unittest.TestCase):
+    """首页入选回归（2026-12-25 schema v3 home 键，lead 裁决申报制）：申报组
+    过滤 / 零键组兜底名单 / 兜底空串全显 / 非法 home 容错 / 二级页不受 home
+    影响 / 兜底配置解析。
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.package_name = "amia_help_home_curation_test"
+        _load_package(cls.package_name)
+        cls.gensokyo = sys.modules[f"{cls.package_name}.gensokyo"]
+        cls.config = sys.modules[f"{cls.package_name}.config"]
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        _purge_package(cls.package_name)
+
+    def _index(self, infos: list) -> str:
+        config = self.config.MarkdownHelpConfig()
+        return _md_content(
+            self.gensokyo._render_md_menu(infos, self.gensokyo.HelpRequest(), config)
+        )
+
+    def test_declaration_group_filters_by_home(self) -> None:
+        # 组内任一条目带显式 home 键 → 申报制：仅 home=true 上首页；false/
+        # 缺省都不上（即使 func 在兜底名单内——名单只对零键组生效）。
+        gensokyo = self.gensokyo
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {"func": "功能甲", "home": True},
+                    {"func": "功能乙", "home": False},
+                    {"func": "账户"},
+                ),
+            ),
+        ]
+        with patch.dict(os.environ, {}, clear=True):
+            content = self._index(infos)
+        self.assertIn("[功能甲](mqqapi://", content)
+        self.assertNotIn("[功能乙](mqqapi://", content)
+        self.assertNotIn("[账户](mqqapi://", content)
+        # 二级门不受入选影响：插件组仍列出（/help N 与键盘按钮同源）。
+        self.assertEqual(_decoded_command(content, "插件甲"), "/help 1")
+
+    def test_zero_key_group_uses_fallback_list(self) -> None:
+        # 整组零 home 键 → 兜底名单按 func 匹配（默认 9 条名单 casefold）；
+        # 名单外 func 不上首页。自定义名单同理。
+        gensokyo = self.gensokyo
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=({"func": "账户"}, {"func": "冷门功能"}),
+            ),
+        ]
+        with patch.dict(os.environ, {}, clear=True):
+            content = self._index(infos)
+        self.assertIn("[账户](mqqapi://", content)
+        self.assertNotIn("[冷门功能](mqqapi://", content)
+        with patch.dict(
+            os.environ, {"AMIA_HELP_HOME_FALLBACK": "冷门功能"}, clear=True
+        ):
+            content = self._index(infos)
+        self.assertNotIn("[账户](mqqapi://", content)
+        self.assertIn("[冷门功能](mqqapi://", content)
+
+    def test_empty_fallback_shows_all(self) -> None:
+        # 兜底配置空串（含纯空白）=全组展示（兼容口径）；与未设置（用默认
+        # 名单）区分——未设置时「冷门功能」不上首页（见上一用例）。
+        gensokyo = self.gensokyo
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=({"func": "账户"}, {"func": "冷门功能"}),
+            ),
+        ]
+        for raw in ("", "   "):
+            with patch.dict(
+                os.environ, {"AMIA_HELP_HOME_FALLBACK": raw}, clear=True
+            ):
+                content = self._index(infos)
+            self.assertIn("[账户](mqqapi://", content, msg=f"raw={raw!r}")
+            self.assertIn("[冷门功能](mqqapi://", content, msg=f"raw={raw!r}")
+
+    def test_invalid_home_treated_as_missing(self) -> None:
+        # 非法 home（非 bool）忽略=缺省：全组非法 → 按零键组走兜底名单；
+        # 与合法键混排 → 申报制，非法条目按缺省不上首页。
+        gensokyo = self.gensokyo
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {"func": "账户", "home": "yes"},
+                    {"func": "冷门功能", "home": 1},
+                ),
+            ),
+        ]
+        with patch.dict(os.environ, {}, clear=True):
+            content = self._index(infos)
+        self.assertIn("[账户](mqqapi://", content)
+        self.assertNotIn("[冷门功能](mqqapi://", content)
+        mixed = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {"func": "功能甲", "home": True},
+                    {"func": "功能乙", "home": "yes"},
+                ),
+            ),
+        ]
+        with patch.dict(os.environ, {}, clear=True):
+            content = self._index(mixed)
+        self.assertIn("[功能甲](mqqapi://", content)
+        self.assertNotIn("[功能乙](mqqapi://", content)
+
+    def test_detail_pages_unaffected_by_home(self) -> None:
+        # 二级插件页/三级功能页全量不变：home=false 条目仍全量展示（home 只
+        # 影响首页），/help N M 编号与首页入选无关。
+        gensokyo = self.gensokyo
+        config = self.config.MarkdownHelpConfig()
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {"func": "功能甲", "home": True},
+                    {"func": "功能乙", "home": False},
+                ),
+            ),
+        ]
+        with patch.dict(os.environ, {}, clear=True):
+            index = self._index(infos)
+            detail = _md_content(
+                gensokyo._render_md_menu(
+                    infos, gensokyo.HelpRequest(plugin_index=1), config
+                )
+            )
+            function = _md_content(
+                gensokyo._render_md_menu(
+                    infos,
+                    gensokyo.HelpRequest(plugin_index=1, function_index=2),
+                    config,
+                )
+            )
+        self.assertNotIn("[功能乙](mqqapi://", index)
+        self.assertIn(
+            "[功能乙](mqqapi://aio/inlinecmd?command=/help%201%202&", detail
+        )
+        self.assertIn("功能乙", function)
+
+    def test_home_fallback_config_parsing(self) -> None:
+        config = self.config
+        with patch.dict(os.environ, {}, clear=True):
+            default = config.home_fallback_funcs()
+        self.assertEqual(len(default), 9)
+        self.assertIn("账户", default)
+        self.assertIn("b50 与 ap50 出图", default)
+        with patch.dict(
+            os.environ, {"AMIA_HELP_HOME_FALLBACK": "甲, 乙,,甲"}, clear=True
+        ):
+            self.assertEqual(config.home_fallback_funcs(), frozenset({"甲", "乙"}))
 
 
 class EntryArgumentSanitizeTests(unittest.TestCase):

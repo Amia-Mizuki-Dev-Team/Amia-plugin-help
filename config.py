@@ -113,6 +113,27 @@ def allowed_families() -> frozenset[str]:
     )
 
 
+DEFAULT_HOME_FALLBACK = (
+    "账户,交易,转账与对战,B50 与 AP50 出图,谱面与分数线查询,"
+    "曲目检索,个人身份绑定,群成员通知开关,登录设备管理"
+)
+
+
+def home_fallback_funcs() -> frozenset[str]:
+    """首页兜底名单（schema v3 home 键配套）：逗号分隔 func 名名单，casefold 匹配。
+
+    仅对整组零 home 键的插件组生效；显式空串（含纯空白）=全组展示（兼容口径），
+    与未设置（用默认名单）区分。
+    """
+
+    raw = _setting("AMIA_HELP_HOME_FALLBACK")
+    if raw is None:
+        raw = DEFAULT_HOME_FALLBACK
+    return frozenset(
+        item for entry in raw.split(",") if (item := entry.strip().casefold())
+    )
+
+
 def render_footer_text() -> str:
     """Return the footer rendered into every generated help image."""
 

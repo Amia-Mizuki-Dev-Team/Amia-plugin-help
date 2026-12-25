@@ -27,6 +27,7 @@ from .compat import build_button_fallback_text, build_markdown_keyboard_payload
 from .config import (
     MarkdownHelpConfig,
     allowed_families,
+    home_fallback_funcs,
     markdown_help_config,
     prefix_enabled,
     render_active_messaging_link,
@@ -466,6 +467,15 @@ def _v3_order(value: Any) -> int | None:
     return value
 
 
+def _v3_home(value: Any) -> bool | None:
+    """schema v3 首页申报键：仅 bool 合法；其余（含缺省）→ None（=缺省——
+    非法 home 按契约忽略视为缺省，不触发申报制）。
+    """
+    if isinstance(value, bool):
+        return value
+    return None
+
+
 def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, Any] | None:
     name = _text(_value(item, "func", "name", "title"), fallback)
     if not name:
@@ -496,6 +506,7 @@ def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, 
         "command": _v3_command(_value(item, "command", default=None)),
         "label": _v3_label(_value(item, "label", default=None)),
         "order": _v3_order(_value(item, "order", default=None)),
+        "home": _v3_home(_value(item, "home", default=None)),
     }
 
 
@@ -587,6 +598,7 @@ def _plugin_to_info(plugin: Any) -> HelpInfo | None:  # noqa: C901
                     "command": "",
                     "label": "",
                     "order": None,
+                    "home": None,
                 }
             ]
     return HelpInfo(
@@ -792,6 +804,32 @@ def _md_direct_command(
     return _command(config, index, func_index)
 
 
+def _home_selected_indexes(info: Any) -> list[int]:
+    """首页入选（schema v3 home 申报制）：返回组内上首页条目的 list 下标。
+
+    组内任一条目带显式 home 键（合法 bool）→ 申报制：仅 home=true 上首页
+    （false/缺省不上）；整组零 home 键 → 按 func 名匹配兜底名单
+    （AMIA_HELP_HOME_FALLBACK，casefold）；兜底配置为空 → 全组展示（兼容）。
+    home 在读取点经 _v3_home 复验形状（与 _md_direct_command 同口径）：
+    非法（非 bool）忽略视为缺省，不触发申报制；原始字典与归一化字典皆可。
+    返回原始下标（非入选序下标）：/help N M 回退链接编号须与详情页 pm_data
+    位置一致。
+    """
+
+    items = list(_value(info, "pm_data", default=()) or ())
+    homes = [_v3_home(_value(item, "home", default=None)) for item in items]
+    if any(home is not None for home in homes):
+        return [index for index, home in enumerate(homes) if home is True]
+    fallback = home_fallback_funcs()
+    if not fallback:
+        return list(range(len(items)))
+    return [
+        index
+        for index, item in enumerate(items)
+        if _text(_value(item, "func", "name", "title")).casefold() in fallback
+    ]
+
+
 def _info_emoji(info: Any) -> str:
     """分组行 emoji：取该插件首个带 emoji 的 menu_data 条目（无则不显示）。"""
 
@@ -800,6 +838,22 @@ def _info_emoji(info: Any) -> str:
         if emoji:
             return emoji
     return ""
+
+
+def _md_plugin_gate_link(
+    config: MarkdownHelpConfig, index: int, info: Any
+) -> MenuLink:
+    """二级插件门蓝字链接：label=插件名+既有 emoji 口径（首个带表情条目，
+    _info_emoji），command=/help N（与键盘按钮 action.data 同源）。每插件组
+    一条，与 home 入选无关——保证零 home 组仍可达。
+    """
+
+    name = _text(_value(info, "name", "plugin_name"), "帮助")
+    emoji = _info_emoji(info)
+    return MenuLink(
+        label=f"{emoji} {name}".strip() if emoji else name,
+        command=_command(config, index + 1),
+    )
 
 
 def _meta_line(window: PageWindow, total: int) -> str:
@@ -1334,28 +1388,38 @@ def _md_index_message(
     request: HelpRequest,
     config: MarkdownHelpConfig,
 ) -> Message:
-    """首页 md 路由：插件级窗口复用 _page_window；流式功能链接（无组头行）。
+    """首页 md 路由：插件级窗口复用 _page_window；首页入选（home 申报制/兜底
+    名单）+跨组连续满行+底部二级插件门。
 
-    功能蓝字直发（schema v3）：有合法 command 的条目直发 command 字面量；
-    无 command（或形状非法）回退 /help N M 详情链接（严格制，不做词面推导）。
-    二级/三级页、键盘、图片路径保持全详情链接（契约 §4.7）。
+    功能区只收 home 入选条目（_home_selected_indexes），跨组连续每行 4 个、
+    组间无空行；功能蓝字直发（schema v3）不变：有合法 command 的条目直发
+    command 字面量，无 command（或形状非法）回退 /help N M 详情链接（严格制，
+    编号取原始 pm_data 位置，与详情页一致）。首页底部二级插件门：每插件组
+    一条 /help N 蓝字（每行 4 个），保证零 home 组（如 Manage-T）仍可达。
+    二级/三级页、键盘、图片路径全量不变（契约 §4.7）。
     """
 
     window = _page_window(len(infos), request.page, config.button_page_size)
     if not window.valid:
         return _invalid_page_message(request, window)
-    groups = [
-        MenuGroup(
-            links=[
-                MenuLink(
-                    label=_md_link_label(item),
-                    command=_md_direct_command(config, index + 1, func_index + 1, item),
-                )
-                for func_index, item in enumerate(info.pm_data)
-            ],
+    groups: list[MenuGroup] = []
+    plugin_links: list[MenuLink] = []
+    for index, info in enumerate(infos[window.start : window.end], window.start):
+        items = list(info.pm_data)
+        groups.append(
+            MenuGroup(
+                links=[
+                    MenuLink(
+                        label=_md_link_label(items[selected]),
+                        command=_md_direct_command(
+                            config, index + 1, selected + 1, items[selected]
+                        ),
+                    )
+                    for selected in _home_selected_indexes(info)
+                ],
+            )
         )
-        for index, info in enumerate(infos[window.start : window.end], window.start)
-    ]
+        plugin_links.append(_md_plugin_gate_link(config, index, info))
     return _md_message(
         build_index_md(
             title=render_persona_text(),
@@ -1367,6 +1431,7 @@ def _md_index_message(
             feedback_quote=render_feedback_quote(),
             empty_hint=EMPTY_ENTRIES_HINT,
             nav_links=_md_paging_links(config, window),
+            plugin_links=plugin_links,
         )
     )
 

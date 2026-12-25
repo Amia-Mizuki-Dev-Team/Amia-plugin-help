@@ -36,7 +36,8 @@ class MenuLink:
 
 @dataclass(frozen=True, slots=True)
 class MenuGroup:
-    """索引页插件分组：一组功能蓝字链接（组间空行分隔，无组头行）。"""
+    """索引页插件分组：一组 home 入选的功能蓝字链接（首页跨组连续满行渲染，
+    无组头行）。"""
 
     links: Sequence[MenuLink] = ()
 
@@ -81,9 +82,15 @@ def build_index_md(  # noqa: PLR0913
     feedback_quote: str = "",
     empty_hint: str = "",
     nav_links: Sequence[MenuLink] = (),
+    plugin_links: Sequence[MenuLink] = (),
 ) -> str:
-    """首页 md：标题 + 条件引用块 + 蓝字提示 + 流式功能链接行（无组头行，
-    插件组之间空一行）+ 页码与翻页链接。"""
+    """首页 md：标题 + 条件引用块 + 蓝字提示 + 跨组连续满行功能链接行（每行
+    4 个，组间无空行，末行可不足）+ 二级插件门链接行（同 4/行）+ 页码与翻页
+    链接。
+
+    plugin_links 为二级插件门：每插件组一条 /help N 链接（调用方已筛好，与
+    home 入选无关），保证零 home 组仍可达；功能区为空（empty_hint）时门照出。
+    """
 
     lines: list[str] = []
     if title:
@@ -92,16 +99,16 @@ def build_index_md(  # noqa: PLR0913
         lines.append(feedback_quote)
     lines.append(BLUE_LINKS_HINT)
     lines.append(_typing_hint(command_prefix))
-    # 空态门控用 blocks（fix-r3 审查遗留）：窗口内全为空组时也要出空态提示，
-    # 不能因 groups 非空而吞掉 empty_hint。
-    blocks = [_link_lines(group.links) for group in groups if group.links]
-    if blocks:
-        for index, block in enumerate(blocks):
-            if index:
-                lines.append("")
-            lines.extend(block)
+    # 空态门控看全部入选链接（fix-r3 审查遗留）：窗口内全为空组时也要出空态
+    # 提示，不能因 groups 非空而吞掉 empty_hint。home 入选发生在上游 gensokyo，
+    # 构造器只渲染筛后结果。
+    all_links = [link for group in groups for link in group.links]
+    if all_links:
+        lines.extend(_link_lines(all_links))
     elif empty_hint:
         lines.append(empty_hint)
+    if plugin_links:
+        lines.extend(_link_lines(plugin_links))
     if total_pages > 1:
         lines.append(f"第 {page} / {total_pages} 页 · 共 {total} 项")
     if nav_links:

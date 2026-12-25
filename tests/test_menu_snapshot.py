@@ -648,6 +648,17 @@ class SchemaV3ToleranceTests(unittest.TestCase):
             )
             self.assertEqual(entry["label"], "功能甲", msg=f"label={bad!r}")
 
+    def test_home_invalid_types_fall_back_to_none(self) -> None:
+        # home 申报制形状容错（契约 §5）：仅 bool 合法；非 bool（含 1/0、
+        # 字符串）→ None=缺省，非法值不触发申报制；合法键返回严格 bool。
+        normalise = self.gensokyo._normalise_function
+        for bad in ("true", 1, 0, None, ["甲"], {"x": 1}):
+            self.assertIsNone(
+                normalise({"func": "甲", "home": bad})["home"], msg=f"home={bad!r}"
+            )
+        self.assertIsInstance(normalise({"func": "甲", "home": True})["home"], bool)
+        self.assertIsInstance(normalise({"func": "甲", "home": False})["home"], bool)
+
     def test_command_invalid_shapes_fall_back_to_empty(self) -> None:
         normalise = self.gensokyo._normalise_function
         for bad in ("", "   ", "转账 <金额>", "转账>金额", 123, None, b"bytes"):
