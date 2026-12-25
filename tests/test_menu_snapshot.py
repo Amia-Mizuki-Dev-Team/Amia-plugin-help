@@ -59,7 +59,8 @@ TOMBSTONED_COMMANDS: dict[str, set[str]] = {
 }
 # E5（契约 §5）：on_message 自定义规则词手工登记表——welcome 类自定义规则
 # （welcome 的 _is_toggle_command_rule、maimaidx 的 is_now_playing_guess_music）
-# 词面 AST 不可枚举，按契约口径豁免 (f)；首批为空，将来迁移对应仓时按仓登记。
+# 词面 AST 不可枚举，手工登记词并入 (f) 注册面（test_f 的 surface 并集）；
+# 它是注册面扩展而非豁免表，首批为空即无登记对象，将来迁移对应仓时按仓登记。
 MANUAL_RULE_WORDS: dict[str, set[str]] = {}
 # 自然语/正则入口仓：豁免 (b) 的词面比对，(c)(d) 仍强制。
 # 口径对齐设计 §6：coach 全正则、maimaidx 含正则条目；qbind 不豁免——

@@ -104,7 +104,7 @@
 
 校验分层：运行时（help 消费端）只做形状校验——`command` 须非空单行字符串且不含 `<>`、`order` 须 int 且非 bool、`label` 须非空字符串；非法即产生缺省（无 command → 详情链接、无 order → 声明序、无 label → func），不崩溃。注册面合法性、墓碑碰撞、词面一致性全部由快照测试静态把关：`command` 须 ∈ 该仓注册面（on_command 主名∪别名∪regex 字面词∪on_message 手工登记表）、∉ 墓碑豁免表、且 ∈ 该条目自身触发词面。
 
-迁移状态：首批四仓已迁 `command` 键（coach 14 条——正则仓按 on_plain_regex 字面词口径、sync 3 条、expand 4 条、Manage-T 2 条；需参数或裸发仅回引导的条目按契约省略）；economy（冻结）与 maimaidx/qbind/welcome/mizukisync/help 自身（只读）无 `command` 键，严格制下回退详情链接，迁移待逐次授权。组级不新增键：`menu_meta.order` 仍为预留字段（见上节）。
+迁移状态：首批四仓已迁 `command` 键（coach 14 条——正则仓按 on_plain_regex 字面词口径、sync 3 条、expand 4 条、Manage-T 2 条；需参数或裸发仅回引导的条目按契约省略）。当前回退详情总数 33 条＝未迁移 28 条（maimaidx 11、economy 11、qbind 3、welcome 1、mizukisync 1、help 自身 1）＋首批有意省略 5 条（coach Rating目标推算/友人对战、sync 绑定/授权、expand 科技下埋）。economy（冻结）与只读仓无 `command` 键，严格制下回退详情链接，迁移待逐次授权。组级不新增键：`menu_meta.order` 仍为预留字段（见上节）。
 
 如果插件声明 `PluginMetadata.extra["hide_from_menu"]`（SPEC-9.2 逐字键）或旧键 `menu_ignore`，本插件会跳过该插件，不在菜单中展示。
 

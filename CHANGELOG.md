@@ -16,8 +16,9 @@
 
 - **有意行为变更**（契约 §7.6，防后续误判回归）：参数化占位命令（如 `转账 <金额>`，command 含 `<` 或 `>`）禁直发、回退详情链接——`tests/test_md_menu.py` 参数化直发用例随之反转（条目现带显式 command 键，断言理由从「推不出主命令」变为「占位 command 被形状校验拒绝」）；旧用例不删。
 - pm_data 组内排序生效：`_plugin_to_info` 按 (order, 声明下标) 稳定排序，单点生效于全部路径（md/图片/键盘/文本摘要）；order 改变 pm_data 顺序 → `/help N M` 编号随之变（展示与导航同源，无错位）。
-- 首批四仓已迁 `command` 键（coach 14 / sync 3 / expand 4 / Manage-T 2，注册面证据见各仓 menu_data 注释；需参数或裸发仅回引导的条目按契约省略回退详情）；economy（冻结）与只读仓无 command 键，严格制下回退详情链接，迁移待逐次授权。
+- 首批四仓已迁 `command` 键（coach 14 / sync 3 / expand 4 / Manage-T 2，注册面证据见各仓 menu_data 注释；需参数或裸发仅回引导的条目按契约省略回退详情）；当前回退详情总数 33 条＝未迁移 28 条（maimaidx 11、economy 11、qbind 3、welcome 1、mizukisync 1、help 自身 1）＋首批有意省略 5 条（coach Rating目标推算/友人对战、sync 绑定/授权、expand 科技下埋）；economy（冻结）与只读仓无 command 键，严格制下回退详情链接，迁移待逐次授权。
 - 说明行回退条目（「插件说明」）补 command/label/order 缺省键，保持与 `_normalise_function` 输出 shape 对称。
+- commit 卫生补记：4daf8b5 搭车 fix-r3 empty_hint 门控修复（lead 授权）。
 
 ### 已知
 

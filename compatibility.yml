@@ -68,7 +68,8 @@ md_menu:
     - "tests/test_md_menu.py::EntryArgumentSanitizeTests（段边界截断 L3/L3b＋全角 marker L5 回归）"
     - "tests/test_menu_snapshot.py（v3 注册面/墓碑/词面三组静态断言＋形状容错 E6）"
     - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应与 v3 直发形态待实机复验（段边界截断＋全角 marker 已回归覆盖，见 direct_send）。"
-  known_issues: []
+  known_issues:
+    - "含空格/加号 command（待收 SSS+）的 quote 编码（%20/%2B）实机待验（契约 M2 单列）。"
 htmlrender:
   last_verified: "2026-12-19"
   installed_version: "0.6.7"
