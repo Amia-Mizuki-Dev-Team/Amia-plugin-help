@@ -8,11 +8,12 @@ from nonebot.matcher import Matcher
 from nonebot.params import CommandArg
 from nonebot.plugin import PluginMetadata
 
-from .config import render_prefix_text
+from .config import markdown_help_config, render_prefix_text
 from .gensokyo import (
     HelpRequest,
     parse_help_request,
     render_page_request,
+    sanitize_help_argument,
     should_show_binding_hint,
 )
 
@@ -59,7 +60,12 @@ async def handle_help(
     event: Event,
     args: Message = CommandArg(),
 ) -> None:
-    plain_arg = args.extract_plain_text().strip()
+    # 实机（2026-12-25）：点击蓝字后 Gensokyo 把引用以文本形态拼进消息文本，
+    # 须在 parse 前净化；真 Reply 段本就被 extract_plain_text 丢弃。
+    plain_arg = sanitize_help_argument(
+        args.extract_plain_text(),
+        markdown_help_config().command_prefix,
+    )
     request = parse_help_request(plain_arg)
     if request is None:
         await matcher.finish("没有找到对应的帮助页面，请使用 /help 查看首页。")

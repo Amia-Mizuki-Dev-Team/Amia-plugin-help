@@ -97,16 +97,29 @@ class SchemaV2Tests(unittest.TestCase):
 
     def test_words_line_forms(self) -> None:
         entry = self.gensokyo._template_function(_entry())
+        # 人话行：删罗列枚举，多命令只报主命令（词面首词）。
         self.assertEqual(
             entry["words_line"],
-            "发送：开启入群通知 / 关闭入群通知 / 开启退群通知 等 4 种说法",
+            "发 开启入群通知 就行，大小写随意，我都认。",
         )
         short = self.gensokyo._template_function(
             _entry(trigger_condition="查分 / 跑分")
         )
-        self.assertEqual(short["words_line"], "发送：查分 / 跑分")
+        self.assertEqual(short["words_line"], "发 查分 就行，大小写随意，我都认。")
+        single = self.gensokyo._template_function(_entry(trigger_condition="查分"))
+        self.assertEqual(single["words_line"], "")
         none = self.gensokyo._template_function(_entry(trigger_condition=""))
         self.assertEqual(none["words_line"], "")
+
+    def test_template_function_main_command(self) -> None:
+        # 主命令 = 触发词面首词（on_command 主名口径，单源）；无词面回空串，
+        # 首页蓝字据此回退 /help N M 详情链接。
+        entry = self.gensokyo._template_function(
+            _entry(trigger_condition="查分 / minfo")
+        )
+        self.assertEqual(entry["main_command"], "查分")
+        bare = self.gensokyo._template_function(_entry(trigger_condition=""))
+        self.assertEqual(bare["main_command"], "")
 
     def test_text_folds_forgeable_lines(self) -> None:
         # 审查 Minor-2：md 摘要/_text 路径全串折叠，伪造列表行/标题出局。

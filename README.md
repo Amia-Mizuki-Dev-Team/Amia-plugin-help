@@ -117,13 +117,14 @@
 
 `AMIA_HELP_MENU_STYLE=md`（默认值）且 Gensokyo markdown 探测通过时，`/help` 改发纯文字 markdown 菜单：不出图、不带键盘，功能入口全部为行内蓝字链接。
 
-- 蓝字行内链接契约：`[名称](mqqapi://aio/inlinecmd?command=<命令文本经 urllib.parse.quote>&enter=&reply=)`；命令文本与键盘按钮 `action.data` 同源（复用 `AMIA_HELP_BUTTON_COMMAND_PREFIX` 前缀推导），点击即向 Bot 发送该命令；
+- 蓝字行内链接契约：`[名称](mqqapi://aio/inlinecmd?command=<命令文本经 urllib.parse.quote>&enter=&reply=)`；组头/翻页/返回等 help 导航链接的命令文本与键盘按钮 `action.data` 同源（复用 `AMIA_HELP_BUTTON_COMMAND_PREFIX` 前缀推导），点击即向 Bot 发送该命令；
+- 首页功能链接直发该功能主命令（`menu_data` 触发词面首词，on_command 主名口径，与 `_template_function` 同源；help 前缀配置只作用于 help 命令本身）；纯信息条目无命令字面量时回退 `/help N M` 详情链接；二级插件详情页保持 `/help N M` 详情查询入口（用户裁决：首页直发，详情页退居查询）；
 - 首页结构：人设标题行（`AMIA_HELP_PERSONA_TEXT`，空串关闭沿用现有约定）→ 反馈引用块（仅 `AMIA_HELP_GROUP_ID` / `AMIA_HELP_GROUP_URL` 配置有值时输出对应行，不硬编码群号）→「✨ 蓝字点一下，功能就出发咯~」→ 输入提示行 → 按插件分组的功能链接行（「 | 」分隔，每行 4 个，客户端自动换行）→ 页码与翻页蓝字链接；
-- 插件详情页 / 功能详情页同样用蓝字链接表达功能导航与返回；分页沿用现有窗口机制（`AMIA_HELP_BUTTON_PAGE_SIZE`）；
+- 插件详情页 / 功能详情页同样用蓝字链接表达功能导航与返回；分页沿用现有窗口机制（`AMIA_HELP_BUTTON_PAGE_SIZE`）；功能详情页标题为「emoji 功能名」（无 emoji 则纯名），触发词行人话化：命令字面量大于 1 时只报主命令（「发 X 就行，大小写随意，我都认。」），单命令省略该行，插件 `detail_des` 说明原文不动；
 - 探测不通过、非 Gensokyo 通道或 `AMIA_HELP_MENU_STYLE=image` 时，走原有图片菜单 / 文本降级路线，行为不变；
 - text 降级（`compat.strip_markdown`）会把 mqqapi 蓝字链接还原为「名称：命令」纯文本，不向用户暴露裸链接。
 
-mqqapi 蓝字在 Gensokyo→官方 Bot 链路的实机点击行为待验证，登记见 `compatibility.yml`。
+mqqapi 蓝字在 Gensokyo→官方 Bot 链路的实机点击行为已验证（2026-12-25 用户实机闭环：点击蓝字自动发命令且 Bot 响应正常），登记见 `compatibility.yml`。
 
 ### 普通 OneBot / NapCat
 

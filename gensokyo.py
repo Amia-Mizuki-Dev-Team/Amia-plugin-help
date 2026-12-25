@@ -152,6 +152,30 @@ def parse_help_request(argument: str) -> HelpRequest | None:
     )
 
 
+_REPLY_TEXT_MARKER = "[reply:"
+
+
+def sanitize_help_argument(argument: str, command_prefix: str = "/") -> str:
+    """入口参数净化（2026-12-25 实机 bug：点击蓝字回「没有找到对应的帮助页面」）。
+
+    Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」+ 被引全文
+    拼进消息文本，extract_plain_text 后混入参数尾部，parse_help_request 因此
+    返回 None；真 Reply 段本就被 extract_plain_text 丢弃，无须处理。
+    ① 截断自第一个 marker 起的全部尾部；② 剥离 leading「@<bot名>」token——
+    仅当其后紧跟命令前缀时剥，避免误伤正常参数。
+    """
+
+    text = (argument or "").strip()
+    marker_at = text.find(_REPLY_TEXT_MARKER)
+    if marker_at != -1:
+        text = text[:marker_at].strip()
+    if text.startswith("@"):
+        _, _, rest = text.partition(" ")
+        if rest.startswith(command_prefix or "/"):
+            text = rest.strip()
+    return text
+
+
 @contextmanager
 def page_request_context(request: PageRequest | None) -> Iterator[None]:
     token = PAGE_REQUEST.set(request)
@@ -383,7 +407,6 @@ def _usage_summary(usage: Any, description: Any = "") -> str:
     return ""
 
 
-WORDS_PREVIEW_LIMIT = 3
 _WORDS_SPLIT = re.compile(r"\s*/\s*")
 
 
@@ -654,14 +677,11 @@ async def _render_via_template_to_pic(
 
 
 def _words_line(words: Sequence[str]) -> str:
-    """「发送：A / B / C」小字行；超 3 词收拢为「等 N 种说法」。"""
+    """人话触发提示行：删罗列枚举，多命令只报主命令；单命令/无命令省略该行。"""
 
-    if not words:
-        return ""
-    shown = " / ".join(words[:WORDS_PREVIEW_LIMIT])
-    if len(words) > WORDS_PREVIEW_LIMIT:
-        return f"发送：{shown} 等 {len(words)} 种说法"
-    return f"发送：{shown}"
+    if len(words) > 1:
+        return f"发 {words[0]} 就行，大小写随意，我都认。"
+    return ""
 
 
 def _template_function(item: Any) -> dict[str, Any]:
@@ -671,6 +691,8 @@ def _template_function(item: Any) -> dict[str, Any]:
         "emoji": _text(_value(item, "emoji")),
         "human": _text(_value(item, "human")),
         "desc": _text(_value(item, "desc", "brief_des", "description", "detail_des")),
+        # 主命令 = 触发词面首词（on_command 主名口径）；首页蓝字直发与人话行同源。
+        "main_command": words[0] if words else "",
         "words_line": _words_line(words),
         "trigger_condition": _text(_value(item, "trigger_condition", "condition")),
         "description": _text(_value(item, "detail_des", "brief_des", "description")),
@@ -683,6 +705,18 @@ def _md_link_label(item: Any) -> str:
     entry = _template_function(item)
     emoji = entry["emoji"]
     return f"{emoji} {entry['name']}".strip() if emoji else entry["name"]
+
+
+def _md_direct_command(
+    config: MarkdownHelpConfig, index: int, func_index: int, item: Any
+) -> str:
+    """首页功能蓝字直发命令：主命令 = 触发词面首词（on_command 主名口径，与
+    _template_function 的 words 同源）；纯信息条目无命令字面量时回退详情链接。
+    help 前缀配置只作用于 help 命令本身，直发命令按词面原样。"""
+
+    return _template_function(item)["main_command"] or _command(
+        config, index, func_index
+    )
 
 
 def _info_emoji(info: Any) -> str:
@@ -1240,7 +1274,9 @@ def _md_index_message(
             links=[
                 MenuLink(
                     label=_md_link_label(item),
-                    command=_command(config, index + 1, func_index + 1),
+                    command=_md_direct_command(
+                        config, index + 1, func_index + 1, item
+                    ),
                 )
                 for func_index, item in enumerate(info.pm_data)
             ],
@@ -1309,9 +1345,10 @@ def _md_function_message(
     if function_index < 0 or function_index >= len(functions):
         return Message("没有找到对应的功能帮助页面。")
     entry = _template_function(functions[function_index])
+    emoji = entry["emoji"]
     return _md_message(
         build_function_md(
-            title=f"功能详情：{entry['name']}",
+            title=f"{emoji} {entry['name']}" if emoji else entry["name"],
             summary=entry["human"] or entry["desc"],
             words_line=entry["words_line"],
             nav_links=[

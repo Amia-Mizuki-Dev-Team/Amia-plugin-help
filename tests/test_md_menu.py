@@ -15,6 +15,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs
+
+from nonebot.adapters.onebot.v11 import Message, MessageSegment
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,6 +45,14 @@ def _purge_package(package_name: str) -> None:
 
 def _md_content(message: object) -> str:
     return message[0].data["data"]["markdown"]["content"]  # type: ignore[index]
+
+
+def _decoded_command(content: str, label: str) -> str:
+    """取出 md 中指定 label 蓝字链接的 command 解码值（编码往返验证）。"""
+    start = content.index(f"[{label}](mqqapi://")
+    end = content.index(")", start)
+    query = content[start:end].split("?", 1)[1]
+    return parse_qs(query)["command"][0]
 
 
 class MdMenuBuilderTests(unittest.TestCase):
@@ -277,10 +288,13 @@ class MdMenuRoutingTests(unittest.TestCase):
         )
         self.assertEqual(message[0].type, "markdown")
         content = _md_content(message)
+        # 组头/翻页仍走 _command 前缀推导；首页功能链接直发主命令（触发词面
+        # 首词），直发命令不带 help 前缀——前缀配置只作用于 help 命令本身。
         self.assertIn("[插件甲](mqqapi://aio/inlinecmd?command=%21help%201&", content)
         self.assertIn(
-            "[功能一](mqqapi://aio/inlinecmd?command=%21help%201%201&", content
+            "[功能一](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E5%88%86&", content
         )
+        self.assertEqual(_decoded_command(content, "功能一"), "查分")
 
     def test_router_detail_and_function_pages(self) -> None:
         gensokyo = self.gensokyo
@@ -303,9 +317,12 @@ class MdMenuRoutingTests(unittest.TestCase):
             config,
         )
         func_content = _md_content(func)
-        self.assertTrue(func_content.startswith("功能详情：功能一"))
+        # 详情标题：emoji 口径复用 _template_function（无 emoji 则纯名）；
+        # 别名人话行：命令字面量 > 1 时只报主命令（删罗列枚举）。
+        self.assertEqual(func_content.splitlines()[0], "功能一")
         self.assertIn("发送「查分」看 b50", func_content)
-        self.assertIn("发送：查分 / minfo", func_content)
+        self.assertIn("发 查分 就行，大小写随意，我都认。", func_content)
+        self.assertNotIn("发送：", func_content)
         self.assertIn(
             "[返回插件](mqqapi://aio/inlinecmd?command=/help%201&", func_content
         )
@@ -314,6 +331,8 @@ class MdMenuRoutingTests(unittest.TestCase):
     def test_router_function_link_includes_emoji(self) -> None:
         # 审查 Major：功能链接 label 缺 emoji（emoji 只进了组头）。
         # 有 emoji 时 label 带「emoji 名称」，无 emoji 保持纯名；净化不吞 emoji。
+        # 首页直发：功能一（trigger_condition 查分）直发主命令；功能二无命令
+        # 字面量回退详情链接；二级详情页仍保持 /help N M 查询入口。
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()
         infos = [
@@ -333,13 +352,80 @@ class MdMenuRoutingTests(unittest.TestCase):
                 infos, gensokyo.HelpRequest(plugin_index=1), config
             )
         )
+        self.assertIn(
+            "[🎉 功能一](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E5%88%86&",
+            index_content,
+        )
+        self.assertIn(
+            "[🎉 功能一](mqqapi://aio/inlinecmd?command=/help%201%201&",
+            detail_content,
+        )
         for content in (index_content, detail_content):
-            self.assertIn(
-                "[🎉 功能一](mqqapi://aio/inlinecmd?command=/help%201%201&", content
-            )
             self.assertIn(
                 "[功能二](mqqapi://aio/inlinecmd?command=/help%201%202&", content
             )
+
+    def test_router_index_direct_send_parameterized_main_command(self) -> None:
+        # 带参数功能：直发裸主命令 = 词面首词原样（含参数示例），不做参数剥离、
+        # 不起第二套命令推导。
+        gensokyo = self.gensokyo
+        config = self.config.MarkdownHelpConfig()
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=({"func": "转账", "trigger_condition": "转账 <金额> / 转账"},),
+            ),
+        ]
+        content = _md_content(
+            gensokyo._render_md_menu(infos, gensokyo.HelpRequest(), config)
+        )
+        self.assertIn(
+            "[转账](mqqapi://aio/inlinecmd?command="
+            "%E8%BD%AC%E8%B4%A6%20%3C%E9%87%91%E9%A2%9D%3E&",
+            content,
+        )
+        self.assertEqual(_decoded_command(content, "转账"), "转账 <金额>")
+
+    def test_router_function_detail_title_emoji_and_words_line(self) -> None:
+        # 详情标题 emoji 口径 + 别名人话行形态：多命令报主命令、单命令省略、
+        # 无命令字面量纯名无行。
+        gensokyo = self.gensokyo
+        config = self.config.MarkdownHelpConfig()
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {
+                        "func": "功能一",
+                        "emoji": "🎉",
+                        "trigger_condition": "查分 / minfo",
+                    },
+                    {"func": "功能二", "trigger_condition": "单命令"},
+                    {"func": "功能三"},
+                ),
+            ),
+        ]
+
+        def render(function_index: int) -> str:
+            return _md_content(
+                gensokyo._render_md_menu(
+                    infos,
+                    gensokyo.HelpRequest(
+                        plugin_index=1, function_index=function_index
+                    ),
+                    config,
+                )
+            )
+
+        multi = render(1)
+        self.assertEqual(multi.splitlines()[0], "🎉 功能一")
+        self.assertIn("发 查分 就行，大小写随意，我都认。", multi)
+        single = render(2)
+        self.assertEqual(single.splitlines()[0], "功能二")
+        self.assertNotIn("就行", single)
+        info_only = render(3)
+        self.assertEqual(info_only.splitlines()[0], "功能三")
+        self.assertNotIn("就行", info_only)
 
     def test_router_not_found_and_invalid_page(self) -> None:
         gensokyo = self.gensokyo
@@ -417,6 +503,92 @@ class MdMenuRoutingTests(unittest.TestCase):
         self.assertEqual(seen["title"], "帮助菜单")
 
 
+class EntryArgumentSanitizeTests(unittest.TestCase):
+    """入口参数净化回归（2026-12-25 实机 bug：点击蓝字回「没有找到帮助页面」）。
+
+    Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」+ 被引全文
+    拼进消息文本（extract_plain_text 后混入参数尾部）；真 Reply 段则被
+    extract_plain_text 丢弃。双形态 + @bot 文本前缀组合下，/help、/help N、
+    /help N M 与带参数命令的解析必须全正确。
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.package_name = "amia_help_sanitize_test"
+        _load_package(cls.package_name)
+        cls.gensokyo = sys.modules[f"{cls.package_name}.gensokyo"]
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        _purge_package(cls.package_name)
+
+    def _arg_after_command(self, segments: list, command: str = "/help") -> str:
+        """模拟 TrieRule 消费命令 token 后的参数段（venv nonebot 探针实测口径）。"""
+        plain = Message(segments).extract_plain_text()
+        self.assertTrue(plain.lstrip().startswith(command))
+        return plain.lstrip()[len(command) :]
+
+    def _parse(self, argument: str):
+        return self.gensokyo.parse_help_request(
+            self.gensokyo.sanitize_help_argument(argument, "/")
+        )
+
+    def test_text_marker_reply_form_parses(self) -> None:
+        # 实机日志形态：'/help 4 8[reply:msg_idx=REFIDX_…]' + 被引菜单全文。
+        arg = self._arg_after_command(
+            [
+                MessageSegment(
+                    "text",
+                    {"text": "/help 4 8[reply:msg_idx=REFIDX_abc]被引菜单全文"},
+                )
+            ]
+        )
+        self.assertIn("[reply:", arg)
+        request = self._parse(arg)
+        self.assertIsNotNone(request)
+        self.assertEqual(request.plugin_index, 4)
+        self.assertEqual(request.function_index, 8)
+
+    def test_real_reply_segment_form_stays_clean(self) -> None:
+        # 真 Reply 段被 extract_plain_text 丢弃，参数不混入 marker，解析不变。
+        arg = self._arg_after_command(
+            [
+                MessageSegment("text", {"text": "/help 4 2"}),
+                MessageSegment("reply", {"id": "REFIDX_abc"}),
+            ]
+        )
+        self.assertNotIn("[reply:", arg)
+        request = self._parse(arg)
+        self.assertEqual(request.plugin_index, 4)
+        self.assertEqual(request.function_index, 2)
+
+    def test_index_and_pagination_with_marker(self) -> None:
+        # /help（空参）与翻页命令带 marker 同样可解析；纯 marker 参数回首页。
+        index_request = self._parse("  [reply:msg_idx=REFIDX_x]被引菜单全文")
+        self.assertEqual(index_request, self.gensokyo.HelpRequest())
+        page_arg = self.gensokyo.sanitize_help_argument("--page 2[reply:x]引文", "/")
+        self.assertEqual(page_arg, "--page 2")
+        self.assertEqual(
+            self.gensokyo.parse_help_request(page_arg),
+            self.gensokyo.HelpRequest(page=2),
+        )
+
+    def test_parameterized_command_not_affected(self) -> None:
+        # 带参数功能命令不受净化影响（词面原样可解析为目标）。
+        request = self._parse("7 8")
+        self.assertEqual(request.plugin_index, 7)
+        self.assertEqual(request.function_index, 8)
+
+    def test_bot_mention_prefix_strip_is_conditional(self) -> None:
+        # leading @<bot名> 仅当其后紧跟命令前缀时剥离；正常参数不误伤。
+        # 探针佐证：库默认 command_start={'/'} 下「@bot /help N」整文本形态
+        # 不匹配命令 trie，本分支为防御性处理。
+        sanitize = self.gensokyo.sanitize_help_argument
+        self.assertEqual(sanitize("@Amia_晓山瑞希 /help 7", "/"), "/help 7")
+        self.assertEqual(sanitize("@Amia_晓山瑞希 7", "/"), "@Amia_晓山瑞希 7")
+        self.assertEqual(sanitize("4 8", "/"), "4 8")
+
+
 class MdMenuDegradationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -429,13 +601,15 @@ class MdMenuDegradationTests(unittest.TestCase):
         _purge_package(cls.package_name)
 
     def test_strip_markdown_restores_inline_cmd_links(self) -> None:
+        # 首页直发后功能链接 command 为主命令；text 降级还原「名称：主命令」，
+        # 翻页/导航链接仍为 /help 命令。
         markdown = (
-            "[查分](mqqapi://aio/inlinecmd?command=/help%203%201&enter=&reply=)"
+            "[生成B50](mqqapi://aio/inlinecmd?command=b50&enter=&reply=)"
             " 与 [下一页](mqqapi://aio/inlinecmd?command=/help%20--page%202&"
             "enter=&reply=)"
         )
         text = self.compat.strip_markdown(markdown)
-        self.assertIn("查分：/help 3 1", text)
+        self.assertIn("生成B50：b50", text)
         self.assertIn("下一页：/help --page 2", text)
         self.assertNotIn("mqqapi", text)
         self.assertNotIn("]", text)
