@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 _CQ_RE = re.compile(r"\[CQ:(?P<type>[A-Za-z0-9_-]+)(?:,(?P<data>[^\]]*))?\]")
 
@@ -212,10 +213,24 @@ def build_button_fallback_text(
     return "按钮命令（键盘不可用时发送）：\n" + "\n".join(lines)
 
 
+_INLINE_CMD_LINK_RE = re.compile(r"\[([^\]]*)\]\((mqqapi://[^)]*)\)")
+
+
+def _restore_inline_cmd(match: re.Match[str]) -> str:
+    """mqqapi 蓝字链接还原为「名称：命令」；text 降级不得向用户暴露裸链接。"""
+
+    label = match.group(1).strip()
+    command = parse_qs(urlparse(match.group(2)).query).get("command", [""])[0].strip()
+    if label and command:
+        return f"{label}：{command}"
+    return label or command
+
+
 def strip_markdown(markdown: str) -> str:
     """Conservative text fallback when Markdown/Keyboard cannot be delivered."""
 
     value = re.sub(r"!\[[^]]*\]\([^)]*\)", "", str(markdown))
+    value = _INLINE_CMD_LINK_RE.sub(_restore_inline_cmd, value)
     value = re.sub(r"[*_`#>]", "", value)
     return value.strip()
 

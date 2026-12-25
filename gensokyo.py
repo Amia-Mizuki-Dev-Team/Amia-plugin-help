@@ -31,10 +31,18 @@ from .config import (
     prefix_enabled,
     render_active_messaging_link,
     render_feedback_link,
+    render_feedback_quote,
     render_footer_text,
     render_group_link,
     render_persona_text,
     render_prefix_text,
+)
+from .md_menu import (
+    MenuGroup,
+    MenuLink,
+    build_detail_md,
+    build_function_md,
+    build_index_md,
 )
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -44,6 +52,9 @@ MALFORMED_PAGE_PARTS = 3
 HTTP_SUCCESS_MIN = 200
 HTTP_SUCCESS_MAX = 300
 TEMPLATE_PATH = str(Path(__file__).parent / "templates")
+EMPTY_ENTRIES_HINT = (
+    "当前没有可展示的条目：插件尚未登记菜单条目；请等待插件更新后重新发送 /help"
+)
 _PAGE_ARGUMENT = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page\s+(?P<page>-?\d+)$")
 _PAGE_ARGUMENT_PREFIX = re.compile(r"^(?:(?P<plugin>\d+)\s+)?--page(?:\s+\S+)?$")
 _TARGET_ARGUMENT = re.compile(r"^(?P<plugin>\d+)(?:\s+(?P<function>\d+))?$")
@@ -1020,11 +1031,8 @@ def _page_text(title: str, window: PageWindow, total: int) -> str:
         end = window.end
         range_text = f"按钮 {start}-{end} / 共 {total} 项"
     else:
-        # 空态口径：说明原因 + 给出下一步。
-        range_text = (
-            "当前没有可展示的条目：插件尚未登记菜单条目；"
-            "请等待插件更新后重新发送 /help"
-        )
+        # 空态口径：说明原因 + 给出下一步（md 蓝字菜单共用 EMPTY_ENTRIES_HINT）。
+        range_text = EMPTY_ENTRIES_HINT
     group_link = render_group_link()
     group_line = f"{group_link}\n" if group_link else ""
     return (
@@ -1176,6 +1184,161 @@ async def _render_card(  # noqa: PLR0913
     )
 
 
+def _md_message(markdown: str) -> Message:
+    """md 蓝字菜单消息：复用 build_markdown_keyboard_payload 的无按钮形态。"""
+
+    payload = build_markdown_keyboard_payload(markdown)
+    return Message([MessageSegment("markdown", {"data": payload})])
+
+
+def _md_paging_links(
+    config: MarkdownHelpConfig,
+    window: PageWindow,
+    *command_parts: object,
+) -> list[MenuLink]:
+    """翻页蓝字链接：命令推导与 _navigation_buttons 同源（_command，含前缀配置）。"""
+
+    links: list[MenuLink] = []
+    if window.page > 1:
+        links.append(
+            MenuLink(
+                "上一页", _command(config, *command_parts, "--page", window.page - 1)
+            )
+        )
+    if window.page < window.total_pages:
+        links.append(
+            MenuLink(
+                "下一页", _command(config, *command_parts, "--page", window.page + 1)
+            )
+        )
+    return links
+
+
+def _md_index_message(
+    infos: Sequence[HelpInfo],
+    request: HelpRequest,
+    config: MarkdownHelpConfig,
+) -> Message:
+    """首页 md 路由：插件级窗口复用 _page_window；组头/命令推导复用现有函数。"""
+
+    window = _page_window(len(infos), request.page, config.button_page_size)
+    if not window.valid:
+        return _invalid_page_message(request, window)
+    groups = [
+        MenuGroup(
+            label=_text(_value(info, "name"), "帮助"),
+            emoji=_info_emoji(info),
+            command=_command(config, index + 1),
+            links=[
+                MenuLink(
+                    label=_template_function(item)["name"],
+                    command=_command(config, index + 1, func_index + 1),
+                )
+                for func_index, item in enumerate(info.pm_data)
+            ],
+        )
+        for index, info in enumerate(infos[window.start : window.end], window.start)
+    ]
+    return _md_message(
+        build_index_md(
+            title=render_persona_text(),
+            command_prefix=config.command_prefix,
+            groups=groups,
+            page=window.page,
+            total_pages=window.total_pages,
+            total=len(infos),
+            feedback_quote=render_feedback_quote(),
+            empty_hint=EMPTY_ENTRIES_HINT,
+            nav_links=_md_paging_links(config, window),
+        )
+    )
+
+
+def _md_detail_message(
+    info: HelpInfo,
+    info_index: int,
+    request: HelpRequest,
+    config: MarkdownHelpConfig,
+) -> Message:
+    """插件详情页 md 路由：功能级窗口与导航链接同现有键盘口径。"""
+
+    functions = list(info.pm_data)
+    window = _page_window(len(functions), request.page, config.button_page_size)
+    if not window.valid:
+        return _invalid_page_message(request, window)
+    links = [
+        MenuLink(
+            label=_template_function(item)["name"],
+            command=_command(config, info_index + 1, index + 1),
+        )
+        for index, item in enumerate(
+            functions[window.start : window.end], window.start
+        )
+    ]
+    nav_links = _md_paging_links(config, window, info_index + 1)
+    nav_links.append(MenuLink("回到首页", _command(config)))
+    return _md_message(
+        build_detail_md(
+            title=f"插件详情：{_text(_value(info, 'name'), '帮助')}",
+            links=links,
+            page=window.page,
+            total_pages=window.total_pages,
+            total=len(functions),
+            nav_links=nav_links,
+        )
+    )
+
+
+def _md_function_message(
+    info: HelpInfo,
+    info_index: int,
+    function_index: int,
+    config: MarkdownHelpConfig,
+) -> Message:
+    """功能详情页 md 路由：内容复用 _template_function 归一；返回导航同源。"""
+
+    functions = list(info.pm_data)
+    if function_index < 0 or function_index >= len(functions):
+        return Message("没有找到对应的功能帮助页面。")
+    entry = _template_function(functions[function_index])
+    return _md_message(
+        build_function_md(
+            title=f"功能详情：{entry['name']}",
+            summary=entry["human"] or entry["desc"],
+            words_line=entry["words_line"],
+            nav_links=[
+                MenuLink("返回插件", _command(config, info_index + 1)),
+                MenuLink("回到首页", _command(config)),
+            ],
+        )
+    )
+
+
+def _render_md_menu(
+    infos: Sequence[HelpInfo],
+    request: HelpRequest,
+    config: MarkdownHelpConfig,
+) -> Message:
+    """md 蓝字菜单路由入口：三级页面分发；构造全在 md_menu，此处仅窗口与命令推导。"""
+
+    logger.info(
+        "Amia help md menu: plugin={} function={} page={}",
+        request.plugin_index,
+        request.function_index,
+        request.page,
+    )
+    if request.plugin_index is None:
+        return _md_index_message(infos, request, config)
+    info_index = request.plugin_index - 1
+    if info_index < 0 or info_index >= len(infos):
+        return Message("没有找到对应的插件帮助页面。")
+    if request.function_index is None:
+        return _md_detail_message(infos[info_index], info_index, request, config)
+    return _md_function_message(
+        infos[info_index], info_index, request.function_index - 1, config
+    )
+
+
 def _invalid_page_message(request: HelpRequest, window: PageWindow) -> Message:
     parts: list[object]
     if request.plugin_index is None:
@@ -1206,6 +1369,11 @@ async def render_page_request(  # noqa: PLR0911
         )
     infos = collect_help_infos()
     config = markdown_help_config()
+
+    # md 蓝字菜单路由：仅 Gensokyo markdown 探测通过时生效；
+    # 探测不过或非 Gensokyo 通道落入下方既有图片路径（行为一行不改）。
+    if config.menu_style == "md" and await is_gensokyo_bot(bot):
+        return _render_md_menu(infos, request, config)
 
     if request.plugin_index is None:
         rows, window = build_index_keyboard(infos, request.page, config)

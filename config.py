@@ -49,6 +49,18 @@ def render_group_link() -> str:
     return f"官方群：[加入官方群]({group_url})"
 
 
+def render_feedback_quote() -> str:
+    """顶部反馈引用块：群号/群链接配置有值才输出对应行（用户裁决③，不硬编码群号）。"""
+
+    lines: list[str] = []
+    group_id = (_setting("AMIA_HELP_GROUP_ID") or "").strip()
+    if group_id:
+        lines.append(f"> 交流群：{group_id}")
+    if (group_link := render_group_link()):
+        lines.append(f"> {group_link}")
+    return "\n".join(lines)
+
+
 def render_active_messaging_link() -> str:
     """Return the help link for allowing the bot to send proactive messages."""
 
@@ -112,7 +124,7 @@ PERSONA_TEXT_MAX = 120
 
 
 def render_persona_text() -> str:
-    """菜单头部人设行（仅帮助菜单图使用；功能回执与错误文案保持平实）。
+    """菜单头部人设行（帮助菜单图与 md 蓝字菜单标题行使用；回执与错误文案保持平实）。
 
     语义（审查 Minor-3）：未设置 = 默认人设；空串/纯空白 = 显式关闭人设行
     （模板 `{% if persona_line %}` 随之下线）；超长截断至 120 字并 WARNING。
@@ -136,6 +148,7 @@ class MarkdownHelpConfig:
     """Runtime settings for the optional Gensokyo Markdown adapter."""
 
     mode: str = "auto"
+    menu_style: str = "md"
     upload_url: str = "http://127.0.0.1:15630/uploadpicv2"
     access_token: str = ""
     upload_timeout_seconds: float = 15.0
@@ -176,6 +189,9 @@ def markdown_help_config() -> MarkdownHelpConfig:
     mode = (_setting("AMIA_HELP_MARKDOWN_MODE") or "auto").strip().lower()
     if mode not in {"auto", "on", "off"}:
         mode = "auto"
+    menu_style = (_setting("AMIA_HELP_MENU_STYLE") or "md").strip().lower()
+    if menu_style not in {"md", "image"}:
+        menu_style = "md"
     upload_url = (
         _setting("AMIA_HELP_GENSOKYO_UPLOAD_URL")
         or "http://127.0.0.1:15630/uploadpicv2"
@@ -183,6 +199,7 @@ def markdown_help_config() -> MarkdownHelpConfig:
     prefix = (_setting("AMIA_HELP_BUTTON_COMMAND_PREFIX") or "/").strip()
     return MarkdownHelpConfig(
         mode=mode,
+        menu_style=menu_style,
         upload_url=upload_url,
         access_token=(_setting("AMIA_HELP_GENSOKYO_ACCESS_TOKEN") or "").strip(),
         upload_timeout_seconds=_env_float(
