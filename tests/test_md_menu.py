@@ -828,9 +828,23 @@ class HomeCurationTests(unittest.TestCase):
         config = self.config
         with patch.dict(os.environ, {}, clear=True):
             default = config.home_fallback_funcs()
-        self.assertEqual(len(default), 9)
-        self.assertIn("账户", default)
-        self.assertIn("b50 与 ap50 出图", default)
+        # 钉完整名单；口径为 casefold 返回值（B50 与 AP50 出图 → b50 与 ap50 出图）。
+        self.assertEqual(
+            default,
+            frozenset(
+                {
+                    "账户",
+                    "交易",
+                    "转账与对战",
+                    "b50 与 ap50 出图",
+                    "谱面与分数线查询",
+                    "曲目检索",
+                    "个人身份绑定",
+                    "群成员通知开关",
+                    "登录设备管理",
+                }
+            ),
+        )
         with patch.dict(
             os.environ, {"AMIA_HELP_HOME_FALLBACK": "甲, 乙,,甲"}, clear=True
         ):
