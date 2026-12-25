@@ -311,6 +311,36 @@ class MdMenuRoutingTests(unittest.TestCase):
         )
         self.assertIn("[回到首页](mqqapi://aio/inlinecmd?command=/help&", func_content)
 
+    def test_router_function_link_includes_emoji(self) -> None:
+        # 审查 Major：功能链接 label 缺 emoji（emoji 只进了组头）。
+        # 有 emoji 时 label 带「emoji 名称」，无 emoji 保持纯名；净化不吞 emoji。
+        gensokyo = self.gensokyo
+        config = self.config.MarkdownHelpConfig()
+        infos = [
+            gensokyo.HelpInfo(
+                name="插件甲",
+                pm_data=(
+                    {"func": "功能一", "emoji": "🎉", "trigger_condition": "查分"},
+                    {"func": "功能二"},
+                ),
+            ),
+        ]
+        index_content = _md_content(
+            gensokyo._render_md_menu(infos, gensokyo.HelpRequest(), config)
+        )
+        detail_content = _md_content(
+            gensokyo._render_md_menu(
+                infos, gensokyo.HelpRequest(plugin_index=1), config
+            )
+        )
+        for content in (index_content, detail_content):
+            self.assertIn(
+                "[🎉 功能一](mqqapi://aio/inlinecmd?command=/help%201%201&", content
+            )
+            self.assertIn(
+                "[功能二](mqqapi://aio/inlinecmd?command=/help%201%202&", content
+            )
+
     def test_router_not_found_and_invalid_page(self) -> None:
         gensokyo = self.gensokyo
         config = self.config.MarkdownHelpConfig()

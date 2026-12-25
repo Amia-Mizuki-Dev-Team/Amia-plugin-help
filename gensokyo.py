@@ -677,6 +677,14 @@ def _template_function(item: Any) -> dict[str, Any]:
     }
 
 
+def _md_link_label(item: Any) -> str:
+    """md 功能链接 label：带 emoji 时前缀 emoji（与组头口径一致），无则纯名。"""
+
+    entry = _template_function(item)
+    emoji = entry["emoji"]
+    return f"{emoji} {entry['name']}".strip() if emoji else entry["name"]
+
+
 def _info_emoji(info: Any) -> str:
     """分组行 emoji：取该插件首个带 emoji 的 menu_data 条目（无则不显示）。"""
 
@@ -1231,7 +1239,7 @@ def _md_index_message(
             command=_command(config, index + 1),
             links=[
                 MenuLink(
-                    label=_template_function(item)["name"],
+                    label=_md_link_label(item),
                     command=_command(config, index + 1, func_index + 1),
                 )
                 for func_index, item in enumerate(info.pm_data)
@@ -1268,7 +1276,7 @@ def _md_detail_message(
         return _invalid_page_message(request, window)
     links = [
         MenuLink(
-            label=_template_function(item)["name"],
+            label=_md_link_label(item),
             command=_command(config, info_index + 1, index + 1),
         )
         for index, item in enumerate(
