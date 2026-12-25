@@ -152,14 +152,14 @@ def parse_help_request(argument: str) -> HelpRequest | None:
     )
 
 
-_REPLY_TEXT_MARKERS = ("[reply:", "［reply：")
+_REPLY_TEXT_MARKERS = ("[reply:", "［reply：")  # noqa: RUF001
 
 
 def sanitize_help_argument(argument: str) -> str:
     """入口参数净化（2026-12-25 实机 bug：点击蓝字回「没有找到对应的帮助页面」）。
 
     Gensokyo 客户端替发命令时把引用以文本形态「[reply:msg_idx=…]」（含全角
-    变体「［reply：…］」，取证 L5）+ 被引全文拼进消息文本，extract_plain_text
+    括号冒号变体，取证 L5）+ 被引全文拼进消息文本，extract_plain_text
     后混入参数尾部，parse_help_request 因此返回 None；截断自最早 marker 起
     的全部尾部。纯字符串入口；段形态走 sanitize_help_message。
     """

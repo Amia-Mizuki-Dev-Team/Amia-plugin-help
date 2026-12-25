@@ -60,9 +60,9 @@ async def handle_help(
     event: Event,
     args: Message = CommandArg(),
 ) -> None:
-    # 实机（2026-12-25）：网关把引用转成 reply 段＋被引正文独立 text 段，
+    # 实机（2026-12-25）：网关把引用转成 reply 段 + 被引正文独立 text 段，
     # extract_plain_text 丢 reply 段却保留被引全文；须在 parse 前做段边界
-    # 截断＋marker 净化（单源见 gensokyo.sanitize_help_message）。
+    # 截断 + marker 净化（单源见 gensokyo.sanitize_help_message）。
     plain_arg = sanitize_help_message(args)
     request = parse_help_request(plain_arg)
     if request is None:

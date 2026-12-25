@@ -506,8 +506,8 @@ class EntryArgumentSanitizeTests(unittest.TestCase):
     """入口参数净化回归（2026-12-25 实机 bug：点击蓝字回「没有找到帮助页面」）。
 
     三形态：文本 marker「[reply:msg_idx=…]」+ 被引全文（L1/L2/L4，含全角
-    变体「［reply：…］」L5）走 sanitize_help_argument marker 截断；reply 段
-    ＋被引正文独立 text 段（L3/L3b，extract_plain_text 丢 reply 段留被引
+    括号冒号变体 L5）走 sanitize_help_argument marker 截断；reply 段
+    +被引正文独立 text 段（L3/L3b，extract_plain_text 丢 reply 段留被引
     文本段）走 sanitize_help_message 段边界截断。/help、/help N、/help N M
     与带参数命令的解析必须全正确。
     """
@@ -563,7 +563,7 @@ class EntryArgumentSanitizeTests(unittest.TestCase):
         self.assertEqual(request.function_index, 2)
 
     def test_reply_segment_and_quoted_text_form_parses(self) -> None:
-        # 取证真形 L3：网关把引用转成 reply 段＋被引正文独立 text 段，
+        # 取证真形 L3：网关把引用转成 reply 段 + 被引正文独立 text 段，
         # extract_plain_text 丢 reply 段留被引文本段 → 参数混入被引全文。
         # 段边界截断遇首个非 text 段即止，得干净「5」。
         arg = Message(
@@ -597,21 +597,17 @@ class EntryArgumentSanitizeTests(unittest.TestCase):
         self.assertEqual(request, self.gensokyo.HelpRequest(plugin_index=5))
 
     def test_fullwidth_marker_form_parses(self) -> None:
-        # L5 全角 marker 变体：单文本段「5［reply：…］被引…」，无 reply 段；
-        # marker 截断覆盖全角形态，纯字符串入口同口径。
-        arg = Message(
-            [
-                MessageSegment(
-                    "text", {"text": "5［reply：msg_idx=REFIDX_x］被引菜单全文"}
-                ),
-            ]
-        )
+        # L5 全角括号冒号 marker 变体：单文本段含全角 marker 与被引全文，
+        # 无 reply 段；marker 截断覆盖全角形态，纯字符串入口同口径。
+        arg_text = "5［reply：msg_idx=REFIDX_x］被引菜单全文"  # noqa: RUF001
+        arg = Message([MessageSegment("text", {"text": arg_text})])
         request = self.gensokyo.parse_help_request(
             self.gensokyo.sanitize_help_message(arg)
         )
         self.assertEqual(request, self.gensokyo.HelpRequest(plugin_index=5))
+        contaminated = "4 8［reply：x］引文"  # noqa: RUF001
         self.assertEqual(
-            self.gensokyo.sanitize_help_argument("4 8［reply：x］引文"), "4 8"
+            self.gensokyo.sanitize_help_argument(contaminated), "4 8"
         )
 
     def test_index_and_pagination_with_marker(self) -> None:
