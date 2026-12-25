@@ -92,6 +92,20 @@
 
 **schema v2（加性契约，与八仓补写批逐字一致）**：条目可携带 `human`（一句话人话：发什么＋得到什么，含最常见示例，≤40 字）与 `emoji`（单个表情符号）；并允许以 `name` / `words[]` / `desc` 逐字拼写替代 v1 的 `func` / `trigger_condition` / `brief_des`（v1 键继续双读）。渲染口径：条目行 = emoji+名 组行、`human` 主行（缺省回退 `desc`/`brief_des`）、触发词小字行「发送：A / B / C」（超 3 词收拢为「等 N 种说法」，词面取 `words[]`，缺省按 `" / "` 拆 `trigger_condition`）。首页卡片与 md 摘要行的 emoji 取该插件首个带表情条目。分区约束：帮助菜单本体走人设温度；功能回执与错误/空态文案保持平实，不受本契约影响。
 
+**schema v3（加性契约，2026-12-25 消费端落地）**：条目可携带三个可选键，缺省行为即 v2 兼容行为：
+
+| 键 | 类型 | 缺省 | 语义 |
+| --- | --- | --- | --- |
+| `command` | str | 无 → 详情链接 | 首页蓝字直发的触发词字面量：不含 bot 前缀（按词面原样发送）、单命令、禁参数占位（含 `<` 或 `>` 即判非法）、可含空格、换行折叠为单行 |
+| `label` | str | ＝func | 蓝字链接显示名；func 仍是身份键（(group, func) 跨仓唯一、`/help N M` 定位不变） |
+| `order` | int | 声明序（list 下标） | 插件内稳定排序，键=(order, 声明下标)；非 int（含 bool）忽略＝声明序 |
+
+回退制（严格制）：首页功能蓝字仅当条目有合法 `command` 时直发该字面量（quote 编码同蓝字链接契约）；否则回退 `/help N M` 详情链接——不做词面推导、不起第二套命令推导。二级/三级页、键盘、图片路径保持全详情链接。三键走独立键读取，不经 `trigger_condition`/`condition`/`command` 旧别名链（旧链一字不变；旧形态条目只有 `command` 无 `trigger_condition` 时 `condition` 仍等于 `command`，同词再进直发，无害）。
+
+校验分层：运行时（help 消费端）只做形状校验——`command` 须非空单行字符串且不含 `<>`、`order` 须 int 且非 bool、`label` 须非空字符串；非法即产生缺省（无 command → 详情链接、无 order → 声明序、无 label → func），不崩溃。注册面合法性、墓碑碰撞、词面一致性全部由快照测试静态把关：`command` 须 ∈ 该仓注册面（on_command 主名∪别名∪regex 字面词∪on_message 手工登记表）、∉ 墓碑豁免表、且 ∈ 该条目自身触发词面。
+
+迁移状态：首批四仓已迁 `command` 键（coach 14 条——正则仓按 on_plain_regex 字面词口径、sync 3 条、expand 4 条、Manage-T 2 条；需参数或裸发仅回引导的条目按契约省略）；economy（冻结）与 maimaidx/qbind/welcome/mizukisync/help 自身（只读）无 `command` 键，严格制下回退详情链接，迁移待逐次授权。组级不新增键：`menu_meta.order` 仍为预留字段（见上节）。
+
 如果插件声明 `PluginMetadata.extra["hide_from_menu"]`（SPEC-9.2 逐字键）或旧键 `menu_ignore`，本插件会跳过该插件，不在菜单中展示。
 
 ## Gensokyo 与回退策略
@@ -118,13 +132,13 @@
 `AMIA_HELP_MENU_STYLE=md`（默认值）且 Gensokyo markdown 探测通过时，`/help` 改发纯文字 markdown 菜单：不出图、不带键盘，功能入口全部为行内蓝字链接。
 
 - 蓝字行内链接契约：`[名称](mqqapi://aio/inlinecmd?command=<命令文本经 urllib.parse.quote>&enter=&reply=)`；翻页/返回等 help 导航链接的命令文本与键盘按钮 `action.data` 同源（复用 `AMIA_HELP_BUTTON_COMMAND_PREFIX` 前缀推导），点击即向 Bot 发送该命令；
-- 首页功能蓝字链接暂为 `/help N M` 详情链接（过渡裁决：`menu_data` 推不出语义主命令，待 schema v3 显式 command 字段落地后恢复直发）；插件详情页经功能详情「返回插件」仍可达；
+- 首页功能蓝字链接：有合法 `command` 的条目直发该字面量（schema v3，不含前缀），无 `command` 或形状非法回退 `/help N M` 详情链接（严格制，见「帮助数据来源」schema v3 节）；插件详情页经功能详情「返回插件」仍可达；
 - 首页结构：人设标题行（`AMIA_HELP_PERSONA_TEXT`，空串关闭沿用现有约定）→ 反馈引用块（仅 `AMIA_HELP_GROUP_ID` / `AMIA_HELP_GROUP_URL` 配置有值时输出对应行，不硬编码群号）→「✨ 蓝字点一下，功能就出发咯~」→ 输入提示行 → 流式功能链接行（无组头行，「 | 」分隔每行 4 个，插件组之间空一行，客户端自动换行）→ 页码与翻页蓝字链接；
 - 插件详情页 / 功能详情页同样用蓝字链接表达功能导航与返回；分页沿用现有窗口机制（`AMIA_HELP_BUTTON_PAGE_SIZE`）；功能详情页标题为「emoji 功能名」（无 emoji 则纯名），触发词行人话化：命令字面量大于 1 时只报主命令（「发 X 就行，大小写随意，我都认。」），单命令省略该行，插件 `detail_des` 说明原文不动；
 - 探测不通过、非 Gensokyo 通道或 `AMIA_HELP_MENU_STYLE=image` 时，走原有图片菜单 / 文本降级路线，行为不变（例外：`words_line` 人话化经 `_template_function` 同源作用于图片详情页别名列举行，CHANGELOG 已声明；其余图片 / 降级行为不变）；
 - text 降级（`compat.strip_markdown`）会把 mqqapi 蓝字链接还原为「名称：命令」纯文本，不向用户暴露裸链接。
 
-mqqapi 蓝字点击发令链路已验证（2026-12-25）；净化后响应待实机复验（入口净化为段边界截断＋半角/全角 marker，已回归覆盖；直发暂回退详情链接，见 `compatibility.yml` direct_send）。
+mqqapi 蓝字点击发令链路已验证（2026-12-25）；净化后响应与 v3 直发形态待实机复验（入口净化为段边界截断＋半角/全角 marker，已回归覆盖；见 `compatibility.yml` direct_send）。
 
 ### 普通 OneBot / NapCat
 
@@ -257,6 +271,7 @@ CHANGELOG.md         版本更新记录
 - 生态闸：带标记展示、未标记（含说明行回退）与外族标记不展示、env 放行；
 - 九仓命令面/菜单词 AST 快照（覆盖、幽灵、重复三组断言；词面含 v2 `words[]`）；
 - schema v2 消费与视觉重做：human/emoji/words 归一、human 缺失回退 desc、发送行「等 N 种说法」收拢、索引 emoji/人设行/页码行载荷、md 摘要行与 keyboard label 不变量、模板关键结构与视觉 token 断言；
+- schema v3 消费：command/label/order 独立读取与形状容错（非法键产生缺省）、显式 command 直发与无 command 详情回退、label 显示名覆盖、order 组内稳定排序；快照测试注册面/墓碑/词面三组静态断言（regex 字面词扫描含 coach 自定义 on_plain_regex）；
 - md 蓝字菜单：行内链接逐字契约与编码、流式排版（无组头、组间空行）与每行链接数、反馈引用块条件显隐、翻页/导航链接、`AMIA_HELP_MENU_STYLE` 路由闸、text 降级 mqqapi 还原；
 - 入口参数净化：段边界截断（reply 段＋被引 text 段真形、数字粘连边界）、半角/全角 marker 截断、翻页与带参数命令兼容；
 - 绑定提示行的整行开关。

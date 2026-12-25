@@ -2,6 +2,27 @@
 
 本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **019**。
 
+## [2026-12-25] - menu_data schema v3 消费端：显式 command 直发恢复
+
+### 新增
+
+- schema v3 消费（契约 01-architect-contract.md §2-§5）：条目可携带 `command`（首页蓝字直发触发词字面量，不含前缀、禁参数占位）/ `label`（显示名，缺省 func）/ `order`（组内稳定排序，缺省声明序）三个可选键；`_normalise_function` 三键独立读取（不经 trigger_condition/condition/command 旧别名链，旧链一字不变），运行时只做形状校验（非法 → 无 command 回详情 / 无 order 按声明序 / 无 label 按 func，不崩溃）。
+- 首页功能蓝字直发恢复（`_md_direct_command` 单开关，签名与旧版一致）：有合法 command 的条目直发 command 字面量（quote 编码同蓝字链接契约）；否则回退 `/help N M` 详情链接（严格制，不做词面推导——words[0] 推导已于上一轮随死代码清理移除）。二级/三级页、键盘、图片路径保持全详情链接。
+- `_template_function` 新增 `command`/`label` 输出；`_md_link_label` 显示名取 label（缺省 func），emoji 前缀口径不变。
+- 快照测试演进（E1-E6）：`_scan_commands` 增返 regex 字面词（覆盖 nonebot `on_regex` 与 coach 自定义 `on_plain_regex`；剥转义口径、转义字面如「待收 SSS\+」原样保留、`(?:` 组语法冒号残留剥除）；新增三组静态断言——(f) 显式 command ∈ 注册面（主名∪别名∪regex 字面词∪手工登记表；REGEX_ONLY 仓豁免词面比对但不豁免本断言）、(g) ∉ 墓碑豁免表（单源沿用）、(h) ∈ 该条目自身词面；`MANUAL_RULE_WORDS` 首批为空（on_message 自定义规则词面 AST 不可枚举，按契约口径豁免并注释）；E6 形状容错用例（order 非法类型 "3"/3.5/True/None、label 非 str、command 空串/含 `<>`/非 str → 缺省；command 含空格「待收 SSS+」合法直发）。
+- `md_menu.build_index_md` 空态门控改 blocks（fix-r3 审查遗留 Minor）：窗口内全为空组（有插件无条目）时也出空态提示；构造器级与路由级用例各一。
+
+### 调整
+
+- **有意行为变更**（契约 §7.6，防后续误判回归）：参数化占位命令（如 `转账 <金额>`，command 含 `<` 或 `>`）禁直发、回退详情链接——`tests/test_md_menu.py` 参数化直发用例随之反转（条目现带显式 command 键，断言理由从「推不出主命令」变为「占位 command 被形状校验拒绝」）；旧用例不删。
+- pm_data 组内排序生效：`_plugin_to_info` 按 (order, 声明下标) 稳定排序，单点生效于全部路径（md/图片/键盘/文本摘要）；order 改变 pm_data 顺序 → `/help N M` 编号随之变（展示与导航同源，无错位）。
+- 首批四仓已迁 `command` 键（coach 14 / sync 3 / expand 4 / Manage-T 2，注册面证据见各仓 menu_data 注释；需参数或裸发仅回引导的条目按契约省略回退详情）；economy（冻结）与只读仓无 command 键，严格制下回退详情链接，迁移待逐次授权。
+- 说明行回退条目（「插件说明」）补 command/label/order 缺省键，保持与 `_normalise_function` 输出 shape 对称。
+
+### 已知
+
+- v3 直发实机复验待用户（蓝字直发＋详情回退两形态）；`compatibility.yml` direct_send 已同步更新。
+
 ## [2026-12-25] - 实机修复轮：段边界净化 / 首页流式排版 / 直发暂回退
 
 ### 修复

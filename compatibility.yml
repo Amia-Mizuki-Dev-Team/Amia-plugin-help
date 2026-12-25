@@ -53,16 +53,21 @@ md_menu:
     非 Gensokyo 通道或 menu_style=image 走既有图片/文本降级（行为不变）。
     命令文本与键盘按钮 action.data 同源（_command 推导，含前缀配置）。
   direct_send: >-
-    2026-12-25 首页功能蓝字直发暂回退（用户过渡裁决）：command 回退 /help N M
-    详情链接——menu_data 推不出语义主命令（取证：严格 on_command 主名口径会
-    复活死链、多条误回退）；待 schema v3 显式 command 字段落地后恢复直发
-    （另阶段）。首页 md 同批改流式排版：无组头链接、功能蓝字每行 4 个、
-    插件组之间空一行。实机复验待用户。
+    2026-12-25 schema v3 消费端落地：首页功能蓝字直发恢复——有合法 command
+    的条目直发 command 字面量（不含前缀、quote 编码）；无 command 或形状非法
+    （空串 / 含 <> / 非 str）回退 /help N M 详情链接（严格制，不做词面推导）。
+    二级/三级页、键盘、图片路径保持全详情链接。首批四仓已迁 command 键
+    （coach 14 / sync 3 / expand 4 / Manage-T 2）；economy（冻结）与只读仓
+    回退详情。有意行为变更：参数化占位命令（含 <金额> 类）禁直发回退详情
+    （契约 §7.6）。首页 md 流式排版（无组头链接、功能蓝字每行 4 个、插件组
+    之间空一行）沿用上一轮不变。实机复验待用户（蓝字直发＋详情回退两形态）。
   evidence:
     - "tests/test_md_menu.py（逐字契约/编码/流式排版/引用块条件显隐/翻页链接/降级还原）"
     - "tests/test_md_menu.py::MdMenuRoutingTests（menu_style 路由闸与三级页面路由）"
+    - "tests/test_md_menu.py::MdMenuRoutingTests（v3 显式 command 直发/无 command 回退/label 覆盖/占位 command 拒绝）"
     - "tests/test_md_menu.py::EntryArgumentSanitizeTests（段边界截断 L3/L3b＋全角 marker L5 回归）"
-    - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应待实机复验（段边界截断＋全角 marker 已回归覆盖；直发暂回退，见 direct_send）。"
+    - "tests/test_menu_snapshot.py（v3 注册面/墓碑/词面三组静态断言＋形状容错 E6）"
+    - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应与 v3 直发形态待实机复验（段边界截断＋全角 marker 已回归覆盖，见 direct_send）。"
   known_issues: []
 htmlrender:
   last_verified: "2026-12-19"
