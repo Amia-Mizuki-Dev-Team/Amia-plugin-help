@@ -61,15 +61,26 @@ md_menu:
     回退详情。有意行为变更：参数化占位命令（含 <金额> 类）禁直发回退详情
     （契约 §7.6）。首页 md 流式排版（无组头链接、功能蓝字每行 4 个、插件组
     之间空一行）沿用上一轮不变。实机复验待用户（蓝字直发＋详情回退两形态）。
+  home_curation: >-
+    2026-12-25 schema v3 home 键落地：首页功能区只收 home 入选条目——组内
+    任一条目带显式 home 键走申报制（true 上首页），整组零 home 键走
+    AMIA_HELP_HOME_FALLBACK 兜底名单按 func 匹配（默认 9 条 curated 名单，
+    casefold；显式空串＝全组展示）；非法 home（非 bool）忽略＝缺省。首页
+    排版改跨组连续满行（每行 4 个、组间无空行、末行可不足）；底部二级插件
+    门（每插件组一条 /help N 蓝字、每行 4 个，窗口作用域）保证零 home 组
+    （如 Manage-T）仍可达。二级/三级页、键盘、图片路径全量不变。首页入选
+    实机复验待用户确认。
   evidence:
     - "tests/test_md_menu.py（逐字契约/编码/流式排版/引用块条件显隐/翻页链接/降级还原）"
     - "tests/test_md_menu.py::MdMenuRoutingTests（menu_style 路由闸与三级页面路由）"
     - "tests/test_md_menu.py::MdMenuRoutingTests（v3 显式 command 直发/无 command 回退/label 覆盖/占位 command 拒绝）"
+    - "tests/test_md_menu.py::HomeCurationTests（申报组过滤/兜底名单/空串全显/非法 home/二级页不受 home 影响）"
     - "tests/test_md_menu.py::EntryArgumentSanitizeTests（段边界截断 L3/L3b＋全角 marker L5 回归）"
     - "tests/test_menu_snapshot.py（v3 注册面/墓碑/词面三组静态断言＋形状容错 E6）"
     - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应与 v3 直发形态待实机复验（段边界截断＋全角 marker 已回归覆盖，见 direct_send）。"
   known_issues:
     - "含空格/加号 command（待收 SSS+）的 quote 编码（%20/%2B）实机待验（契约 M2 单列）。"
+    - "首页入选（home 申报制/兜底名单/二级插件门）实机复验待用户确认（2026-12-25 落地，自动化覆盖见 HomeCurationTests 与满行断言）。"
 htmlrender:
   last_verified: "2026-12-19"
   installed_version: "0.6.7"
