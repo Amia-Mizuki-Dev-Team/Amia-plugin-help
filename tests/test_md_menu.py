@@ -83,18 +83,18 @@ class MdMenuBuilderTests(unittest.TestCase):
         self.assertTrue(link.startswith("[甲 乙 丙](mqqapi://"))
         self.assertNotIn("]", link[: link.index("](")])
 
-    def test_index_md_groups_functions_with_line_chunking(self) -> None:
+    def test_index_md_flows_without_group_headers(self) -> None:
         md_menu = self.md_menu
         groups = [
             md_menu.MenuGroup(
-                label="插件甲",
-                emoji="🎉",
-                command="/help 1",
                 links=tuple(
                     md_menu.MenuLink(f"功能{i}", f"/help 1 {i}") for i in range(1, 7)
                 ),
             ),
-            md_menu.MenuGroup(label="插件乙", emoji="", command="/help 2"),
+            md_menu.MenuGroup(
+                links=(md_menu.MenuLink("功能7", "/help 2 1"),),
+            ),
+            md_menu.MenuGroup(),
         ]
         text = md_menu.build_index_md(
             title="标题行",
@@ -102,21 +102,26 @@ class MdMenuBuilderTests(unittest.TestCase):
             groups=groups,
             page=1,
             total_pages=1,
-            total=2,
+            total=3,
         )
         lines = text.splitlines()
         self.assertEqual(lines[0], "标题行")
         self.assertIn(md_menu.BLUE_LINKS_HINT, text)
         self.assertIn("想打字也行：聊天框里敲 / 开头就能使唤我", text)
-        self.assertIn("[🎉 插件甲](mqqapi://aio/inlinecmd?command=/help%201&", text)
-        self.assertIn("[插件乙](mqqapi://aio/inlinecmd?command=/help%202&", text)
-        func_lines = [
-            line for line in lines if "功能" in line and "mqqapi" in line
-        ]
-        self.assertEqual(len(func_lines), 2)
+        # 流式排版（用户选定排版A）：无组头链接；功能蓝字每行 4 个「 | 」
+        # 分隔，插件组之间空一行；空组不占行不产生空行（单功能组不再占两行）。
+        self.assertNotIn("[插件甲](", text)
+        self.assertNotIn("[插件乙](", text)
+        func_lines = [line for line in lines if "功能" in line and "mqqapi" in line]
+        self.assertEqual(len(func_lines), 3)
         self.assertEqual(func_lines[0].count("]("), md_menu.MD_LINKS_PER_LINE)
         self.assertEqual(func_lines[1].count("]("), 2)
+        self.assertEqual(func_lines[2].count("]("), 1)
         self.assertIn(" | ", func_lines[0])
+        blank_at = lines.index(func_lines[1]) + 1
+        self.assertEqual(lines[blank_at], "")
+        self.assertIn("功能7", lines[blank_at + 1])
+        self.assertEqual(lines[-1], func_lines[2])
         self.assertNotIn("第 1 / 1 页", text)
 
     def test_feedback_quote_only_when_configured(self) -> None:
@@ -288,9 +293,9 @@ class MdMenuRoutingTests(unittest.TestCase):
         )
         self.assertEqual(message[0].type, "markdown")
         content = _md_content(message)
-        # 组头/翻页仍走 _command 前缀推导；首页功能链接直发主命令（触发词面
+        # 流式排版（排版A）：首页无组头链接；功能链接直发主命令（触发词面
         # 首词），直发命令不带 help 前缀——前缀配置只作用于 help 命令本身。
-        self.assertIn("[插件甲](mqqapi://aio/inlinecmd?command=%21help%201&", content)
+        self.assertNotIn("[插件甲](mqqapi", content)
         self.assertIn(
             "[功能一](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E5%88%86&", content
         )

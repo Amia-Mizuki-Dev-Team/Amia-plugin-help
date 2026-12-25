@@ -36,11 +36,8 @@ class MenuLink:
 
 @dataclass(frozen=True, slots=True)
 class MenuGroup:
-    """索引页插件分组：组头蓝字链接（→插件详情）+ 功能蓝字链接。"""
+    """索引页插件分组：一组功能蓝字链接（组间空行分隔，无组头行）。"""
 
-    label: str
-    emoji: str
-    command: str
     links: Sequence[MenuLink] = ()
 
 
@@ -85,7 +82,8 @@ def build_index_md(  # noqa: PLR0913
     empty_hint: str = "",
     nav_links: Sequence[MenuLink] = (),
 ) -> str:
-    """首页 md：标题 + 条件引用块 + 蓝字提示 + 分组功能链接行 + 页码与翻页链接。"""
+    """首页 md：标题 + 条件引用块 + 蓝字提示 + 流式功能链接行（无组头行，
+    插件组之间空一行）+ 页码与翻页链接。"""
 
     lines: list[str] = []
     if title:
@@ -95,12 +93,11 @@ def build_index_md(  # noqa: PLR0913
     lines.append(BLUE_LINKS_HINT)
     lines.append(_typing_hint(command_prefix))
     if groups:
-        for group in groups:
-            header = (
-                f"{group.emoji} {group.label}".strip() if group.emoji else group.label
-            )
-            lines.append(inline_cmd_link(header, group.command))
-            lines.extend(_link_lines(group.links))
+        blocks = [_link_lines(group.links) for group in groups if group.links]
+        for index, block in enumerate(blocks):
+            if index:
+                lines.append("")
+            lines.extend(block)
     elif empty_hint:
         lines.append(empty_hint)
     if total_pages > 1:

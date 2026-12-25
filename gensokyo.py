@@ -1274,16 +1274,14 @@ def _md_index_message(
     request: HelpRequest,
     config: MarkdownHelpConfig,
 ) -> Message:
-    """首页 md 路由：插件级窗口复用 _page_window；组头/命令推导复用现有函数。"""
+    """首页 md 路由：插件级窗口复用 _page_window；流式功能链接（无组头行），
+    命令推导复用现有函数。"""
 
     window = _page_window(len(infos), request.page, config.button_page_size)
     if not window.valid:
         return _invalid_page_message(request, window)
     groups = [
         MenuGroup(
-            label=_text(_value(info, "name"), "帮助"),
-            emoji=_info_emoji(info),
-            command=_command(config, index + 1),
             links=[
                 MenuLink(
                     label=_md_link_label(item),
