@@ -127,7 +127,7 @@ def plugin_help_fallbacks() -> dict[str, str]:
     同源，即插件 id_ 缺省回退 name；与快照测试 REPOS 扫描键一致），casefold
     匹配；帮助词为直发词面（不含 bot 前缀）。未设置用默认映射；显式空串
     （含纯空白）=无代报（全部插件回退 /help N 详情链接）；缺标识或缺帮助词
-    的条目跳过。
+    的条目跳过；重复插件标识取后者。
     """
 
     raw = _setting("AMIA_HELP_PLUGIN_HELP_FALLBACK")

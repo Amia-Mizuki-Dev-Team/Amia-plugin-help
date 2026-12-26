@@ -243,7 +243,7 @@ class MdMenuBuilderTests(unittest.TestCase):
             lines.index(plugin_lines[1]), lines.index(plugin_lines[0]) + 1
         )
 
-    def test_index_md_plugin_gate_links_four_per_line(self) -> None:
+    def test_index_md_plugin_links_three_per_line_suppress_empty_hint(self) -> None:
         # 旧「二级插件门 4/行」用例（2026-12-25 home 入选轮）随 2026-12-26 IA
         # 变更失效：门概念删除，插件链接即首页本身（3/行满行）；「零入选组仍
         # 可达」意图由一级插件菜单覆盖——每已加载插件组必有链接。反转断言：
@@ -674,9 +674,9 @@ class MdMenuRoutingTests(unittest.TestCase):
 class PluginIndexTests(unittest.TestCase):
     """一级插件菜单回归（2026-12-26 用户 IA 裁决，home 申报制废弃）：首页=
     每插件组一条蓝字——help_command 直发 / 兜底映射代报 / /help N 回退三态、
-    3/行满行、help_command 非法容错、兜底空串无代报、兜底映射配置解析、分页
-    窗口语义不变。旧 HomeCurationTests（申报组过滤/兜底名单/空串全显/非法
-    home/二级页不受 home 影响）随 home 机制删除，菜单语义由本类接替。
+    3/行满行、help_command 非法容错、兜底空串无代报、自定义映射替换默认、
+    兜底映射配置解析、分页窗口语义不变。旧 HomeCurationTests（申报组过滤/兜底名单/
+    空串全显/非法 home/二级页不受 home 影响）随 home 机制删除，菜单语义由本类接替。
     """
 
     @classmethod
@@ -796,6 +796,31 @@ class PluginIndexTests(unittest.TestCase):
                 "/help 1",
                 msg=f"raw={raw!r}",
             )
+
+    def test_fallback_mapping_custom_replaces_default(self) -> None:
+        # 自定义映射端到端（夹具级，与三态/空串用例同口径）：显式设置
+        # AMIA_HELP_PLUGIN_HELP_FALLBACK 非空时整体替换默认映射——命中插件代报
+        # 自定义帮助词，命中默认映射但不在自定义映射的插件回退 /help N（不叠加）。
+        gensokyo = self.gensokyo
+        plugins = [
+            self._plugin("Amia-plugin-economy", {}),
+            self._plugin("Amia-plugin-maimaidx", {}),
+            self._plugin("d-plain", {}),
+        ]
+        with patch.dict(
+            os.environ,
+            {"AMIA_HELP_PLUGIN_HELP_FALLBACK": "amia-plugin-economy:自定义经济词"},
+            clear=True,
+        ):
+            content = self._index(gensokyo.collect_help_infos(plugins))
+        # 命中：自定义词替换默认「经济帮助」（标识 casefold 匹配，economy 排序位 1）。
+        self.assertEqual(
+            _decoded_command(content, "Amia-plugin-economy"), "自定义经济词"
+        )
+        self.assertNotIn("经济帮助", content)
+        # 不在自定义映射：maimaidx（默认映射命中者）回退 /help 2，d-plain /help 3。
+        self.assertEqual(_decoded_command(content, "Amia-plugin-maimaidx"), "/help 2")
+        self.assertEqual(_decoded_command(content, "d-plain"), "/help 3")
 
     def test_plugin_help_fallback_config_parsing(self) -> None:
         config = self.config

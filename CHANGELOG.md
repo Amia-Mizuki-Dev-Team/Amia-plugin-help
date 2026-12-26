@@ -15,6 +15,7 @@
 
 - **有意行为变更**（防后续误判回归）：首页功能区（home 入选蓝字）移除——`home` 键与 `AMIA_HELP_HOME_FALLBACK` 配置、`_v3_home`/`_home_selected_indexes`/`home_fallback_funcs`/`DEFAULT_HOME_FALLBACK`、`_md_plugin_gate_link` 全部废弃删除；无条目插件仍有按钮（`/help N` 详情页含插件说明回退行），空态只在零插件时出现。`md_menu.MenuGroup` 无消费方删除；`build_index_md` 的 `groups`/`plugin_links` 双参数合并为 `plugin_links`（3/行）。
 - 文档同步：README home 节改写为一级插件菜单节（help_command 键＋兜底映射＋3/行＋二级直发）；compatibility.yml `home_curation` 标 superseded、新增 `plugin_index` 登记（实机待验）。四仓 home 键清理另路并行（不在本仓范围）。
+- 审查顺手批（终轮）：旧用例 `test_index_md_plugin_gate_links_four_per_line` 改名 `test_index_md_plugin_links_three_per_line_suppress_empty_hint`（断言不动，名随新排版口径）；新增自定义兜底映射端到端用例（自定义词替换默认直发词、不叠加，映射外插件回退 `/help N`）；`plugin_help_fallbacks` docstring 补「重复插件标识取后者」。
 
 ### 已知
 
