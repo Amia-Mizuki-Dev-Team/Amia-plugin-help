@@ -46,42 +46,41 @@ menu_gate:
     - "tests/test_menu_snapshot.py::MenuSnapshotTests（九仓覆盖/幽灵/重复断言组）"
   rollback: "闸为单提交落地（feat(help): family gate…），revert 该提交即恢复闸前聚合面"
 md_menu:
-  last_verified: "2026-12-25"
+  last_verified: "2026-12-26"
   mechanism: >-
     AMIA_HELP_MENU_STYLE=md（默认）且 Gensokyo markdown 探测通过时，/help
     改发纯文字 markdown + mqqapi 行内蓝字链接，不出图不带键盘；探测不过、
     非 Gensokyo 通道或 menu_style=image 走既有图片/文本降级（行为不变）。
     命令文本与键盘按钮 action.data 同源（_command 推导，含前缀配置）。
   direct_send: >-
-    2026-12-25 schema v3 消费端落地：首页功能蓝字直发恢复——有合法 command
-    的条目直发 command 字面量（不含前缀、quote 编码）；无 command 或形状非法
-    （空串 / 含 <> / 非 str）回退 /help N M 详情链接（严格制，不做词面推导）。
-    二级/三级页、键盘、图片路径保持全详情链接。首批四仓已迁 command 键
-    （coach 14 / sync 3 / expand 4 / Manage-T 2）；economy（冻结）与只读仓
-    回退详情。有意行为变更：参数化占位命令（含 <金额> 类）禁直发回退详情
-    （契约 §7.6）。首页 md 排版见 home_curation（跨组连续满行、组间无空行、
-    末行可不足、底部二级插件门）。实机复验待用户（蓝字直发＋详情回退两形态）。
+    2026-12-25 schema v3 消费端落地；2026-12-26 IA 变更：功能蓝字直发消费点
+    移至二级插件页——有合法 command 的条目直发 command 字面量（不含前缀、
+    quote 编码）；无 command 或形状非法（空串 / 含 <> / 非 str）回退 /help N M
+    详情链接（严格制，不做词面推导）。首页改一级插件菜单（见 plugin_index），
+    不再承载功能蓝字。键盘、图片路径保持全详情链接。实机复验待用户。
+  plugin_index: >-
+    2026-12-26 IA 变更（用户裁决）：首页＝一级插件菜单，每已加载插件组一条
+    蓝字（每行 3 个满行排、末行可不足、无功能链接、无门行——首页本身就是门）。
+    命令解析：menu_meta.help_command（形状校验非法→回退）→
+    AMIA_HELP_PLUGIN_HELP_FALLBACK 代报映射（插件标识=plugin_id，casefold；
+    默认经济/maimaidx/qbind 三条；显式空串＝无代报）→ /help N 详情链接回退。
+    分页窗口语义不变，零插件空态沿用。实机复验待用户（插件按钮三态＋二级直发）。
   home_curation: >-
-    2026-12-25 schema v3 home 键落地：首页功能区只收 home 入选条目——组内
-    任一条目带显式 home 键走申报制（true 上首页），整组零 home 键走
-    AMIA_HELP_HOME_FALLBACK 兜底名单按 func 匹配（默认 9 条 curated 名单，
-    casefold；显式空串＝全组展示）；非法 home（非 bool）忽略＝缺省。首页
-    排版改跨组连续满行（每行 4 个、组间无空行、末行可不足）；底部二级插件
-    门（每插件组一条 /help N 蓝字、每行 4 个，窗口作用域）保证零入选组
-    （申报全 false 或兜底未命中，如 Manage-T）仍可达。二级/三级页、键盘、
-    图片路径全量不变。首页入选实机复验待用户确认。
+    [superseded 2026-12-26] home 申报制随用户 IA 裁决废弃——首页改一级插件
+    菜单（见 plugin_index）；home 键、AMIA_HELP_HOME_FALLBACK 配置与相关代码/
+    测试全部删除。本节保留为历史口径记录。
   evidence:
-    - "tests/test_md_menu.py（逐字契约/编码/流式排版/引用块条件显隐/翻页链接/降级还原）"
+    - "tests/test_md_menu.py（逐字契约/编码/插件按钮 3 行排版/引用块条件显隐/翻页链接/降级还原）"
     - "tests/test_md_menu.py::MdMenuRoutingTests（menu_style 路由闸与三级页面路由）"
-    - "tests/test_md_menu.py::MdMenuRoutingTests（v3 显式 command 直发/无 command 回退/label 覆盖/占位 command 拒绝）"
-    - "tests/test_md_menu.py::HomeCurationTests（申报组过滤/兜底名单/空串全显/非法 home/二级页不受 home 影响）"
+    - "tests/test_md_menu.py::MdMenuRoutingTests（二级页 v3 显式 command 直发/无 command 回退/label 覆盖/占位 command 拒绝）"
+    - "tests/test_md_menu.py::PluginIndexTests（插件按钮三态/非法 help_command 容错/兜底空串无代报/兜底映射配置解析/分页窗口）"
     - "tests/test_md_menu.py::EntryArgumentSanitizeTests（段边界截断 L3/L3b＋全角 marker L5 回归）"
     - "tests/test_menu_snapshot.py（v3 注册面/墓碑/词面三组静态断言＋形状容错 E6）"
     - "2026-12-25 实机：点击发令链路已验证（用户真实 bot，md 菜单按分组渲染）；净化后响应与 v3 直发形态待实机复验（段边界截断＋全角 marker 已回归覆盖，见 direct_send）。"
   known_issues:
     - "含空格/加号 command（待收 SSS+）的 quote 编码（%20/%2B）实机待验（契约 M2 单列）。"
-    - "首页入选（home 申报制/兜底名单/二级插件门）实机复验待用户确认（2026-12-25 落地，自动化覆盖见 HomeCurationTests 与满行断言）。"
-    - "首页满行观感（跨组连续满行、组间无空行、末行可不足）实机待验。"
+    - "一级插件菜单（插件按钮三态/3 行满行/二级直发）实机复验待用户确认（2026-12-26 落地，自动化覆盖见 PluginIndexTests 与满行断言）。"
+    - "首页满行观感（每行 3 个、末行可不足）实机待验。"
 htmlrender:
   last_verified: "2026-12-19"
   installed_version: "0.6.7"

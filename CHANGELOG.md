@@ -2,6 +2,24 @@
 
 本文件记录 `Amia-plugin-help` 的重要变更。当前代码版本标记为 **019**。
 
+## [2026-12-26] - IA 变更：首页＝一级插件菜单（home 申报制废弃）
+
+### 新增
+
+- 一级插件菜单（用户 IA 裁决）：首页改为每已加载插件组一条蓝字链接——label＝插件名＋既有 `_info_emoji` 口径，命令解析序 `menu_meta.help_command`（组级新键，形状校验同条目级 `command`：非空 str/单行/禁 `<>`，非法→回退）→ `AMIA_HELP_PLUGIN_HELP_FALLBACK` 代报映射 → `/help N` 详情链接回退。每行 3 个满行排（9 插件＝3 行，末行可不足），无功能链接、组间无空行、无单独门行（首页本身就是门）；分页窗口语义不变，零插件空态沿用。
+- `AMIA_HELP_PLUGIN_HELP_FALLBACK` 配置（逗号分隔「插件标识:帮助词」；默认 `Amia-plugin-economy:经济帮助,Amia-plugin-maimaidx:mai帮助,Amia-plugin-qbind:qbind帮助`；插件标识口径＝`plugin_id`——与 `HelpInfo.plugin_id` 及快照测试 REPOS 扫描键同源，casefold 匹配，已在 config docstring/README 文档化；`config.plugin_help_fallbacks` 单点解析；显式空串（含纯空白）＝无代报，全部回退 `/help N`；缺标识或缺帮助词条目跳过）。
+- 二级插件页功能蓝字直发恢复：有合法 v3 `command` 的条目直发 command 字面量（quote 编码、不含前缀），无则 `/help N M` 详情链接——`_md_direct_command` 消费点由首页移至二级页（首页不再用它）。三级详情/键盘/图片路径不变。
+- 测试：首页插件按钮三态（9 组夹具：help_command 直发/兜底代报/`/help N` 回退）/ 3/行满行无孤行 / 二级直发与回退 / help_command 非法容错（路由级＋E6 形状级）/ 兜底空串无代报 / 兜底映射配置解析 / 分页窗口；旧用例不删凑绿——路由直发/回退/label/占位拒绝断言移二级页（注释理由）、排版断言按新口径反转更新（注释理由）、无条目插件空态断言反转（空态只在零插件时出现）。
+
+### 调整
+
+- **有意行为变更**（防后续误判回归）：首页功能区（home 入选蓝字）移除——`home` 键与 `AMIA_HELP_HOME_FALLBACK` 配置、`_v3_home`/`_home_selected_indexes`/`home_fallback_funcs`/`DEFAULT_HOME_FALLBACK`、`_md_plugin_gate_link` 全部废弃删除；无条目插件仍有按钮（`/help N` 详情页含插件说明回退行），空态只在零插件时出现。`md_menu.MenuGroup` 无消费方删除；`build_index_md` 的 `groups`/`plugin_links` 双参数合并为 `plugin_links`（3/行）。
+- 文档同步：README home 节改写为一级插件菜单节（help_command 键＋兜底映射＋3/行＋二级直发）；compatibility.yml `home_curation` 标 superseded、新增 `plugin_index` 登记（实机待验）。四仓 home 键清理另路并行（不在本仓范围）。
+
+### 已知
+
+- 一级插件菜单实机复验待用户（插件按钮三态＋二级直发）；`compatibility.yml` plugin_index 已登记。
+
 ## [2026-12-25] - schema v3 home 键：首页入选申报制＋二级插件门
 
 ### 新增
