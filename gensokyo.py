@@ -27,8 +27,8 @@ from .compat import build_button_fallback_text, build_markdown_keyboard_payload
 from .config import (
     MarkdownHelpConfig,
     allowed_families,
-    home_fallback_funcs,
     markdown_help_config,
+    plugin_help_fallbacks,
     prefix_enabled,
     render_active_messaging_link,
     render_feedback_link,
@@ -39,7 +39,6 @@ from .config import (
     render_prefix_text,
 )
 from .md_menu import (
-    MenuGroup,
     MenuLink,
     build_detail_md,
     build_function_md,
@@ -70,6 +69,9 @@ class HelpInfo:
     usage: str = ""
     pm_data: tuple[dict[str, Any], ...] = ()
     plugin_id: str = ""
+    # 一级插件菜单组级帮助命令词（menu_meta.help_command，读取点形状校验；
+    # 空串=未申报 → 兜底映射或 /help N 详情链接回退）。
+    help_command: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -467,15 +469,6 @@ def _v3_order(value: Any) -> int | None:
     return value
 
 
-def _v3_home(value: Any) -> bool | None:
-    """schema v3 首页申报键：仅 bool 合法；其余（含缺省）→ None（=缺省——
-    非法 home 按契约忽略视为缺省，不触发申报制）。
-    """
-    if isinstance(value, bool):
-        return value
-    return None
-
-
 def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, Any] | None:
     name = _text(_value(item, "func", "name", "title"), fallback)
     if not name:
@@ -506,7 +499,6 @@ def _normalise_function(item: Any, fallback: str = "插件说明") -> dict[str, 
         "command": _v3_command(_value(item, "command", default=None)),
         "label": _v3_label(_value(item, "label", default=None)),
         "order": _v3_order(_value(item, "order", default=None)),
-        "home": _v3_home(_value(item, "home", default=None)),
     }
 
 
@@ -598,7 +590,6 @@ def _plugin_to_info(plugin: Any) -> HelpInfo | None:  # noqa: C901
                     "command": "",
                     "label": "",
                     "order": None,
-                    "home": None,
                 }
             ]
     return HelpInfo(
@@ -607,6 +598,10 @@ def _plugin_to_info(plugin: Any) -> HelpInfo | None:  # noqa: C901
         usage=usage,
         pm_data=tuple(functions),
         plugin_id=plugin_id,
+        # 一级插件菜单组级帮助命令词（2026-12-26 IA 变更）：与条目级 command
+        # 同形状校验（非空单行、禁 <>，多行折叠），非法→空串→兜底映射或
+        # /help N 详情链接回退。
+        help_command=_v3_command(menu_meta.get("help_command")),
     )
 
 
@@ -792,42 +787,18 @@ def _md_link_label(item: Any) -> str:
 def _md_direct_command(
     config: MarkdownHelpConfig, index: int, func_index: int, item: Any
 ) -> str:
-    """首页功能蓝字直发（schema v3 严格制）：有合法 command 直发 command 字面量
+    """功能蓝字直发（schema v3 严格制）：有合法 command 直发 command 字面量
     （不含 bot 前缀，按词面原样，quote 编码由 md_menu.inline_cmd_link 负责）；
     否则回退 /help N M 详情链接——不做词面推导、不起第二套命令推导。
-    index/func_index 为调用方传入的 1-based 序号（与旧签名一致）。
+    2026-12-26 IA 变更：消费点由首页移至二级插件页（首页改一级插件菜单，
+    不再承载功能蓝字）。index/func_index 为调用方传入的 1-based 序号
+    （与旧签名一致）。
     """
 
     command = _v3_command(_value(item, "command", default=None))
     if command:
         return command
     return _command(config, index, func_index)
-
-
-def _home_selected_indexes(info: Any) -> list[int]:
-    """首页入选（schema v3 home 申报制）：返回组内上首页条目的 list 下标。
-
-    组内任一条目带显式 home 键（合法 bool）→ 申报制：仅 home=true 上首页
-    （false/缺省不上）；整组零 home 键 → 按 func 名匹配兜底名单
-    （AMIA_HELP_HOME_FALLBACK，casefold）；兜底配置为空 → 全组展示（兼容）。
-    home 在读取点经 _v3_home 复验形状（与 _md_direct_command 同口径）：
-    非法（非 bool）忽略视为缺省，不触发申报制；原始字典与归一化字典皆可。
-    返回原始下标（非入选序下标）：/help N M 回退链接编号须与详情页 pm_data
-    位置一致。
-    """
-
-    items = list(_value(info, "pm_data", default=()) or ())
-    homes = [_v3_home(_value(item, "home", default=None)) for item in items]
-    if any(home is not None for home in homes):
-        return [index for index, home in enumerate(homes) if home is True]
-    fallback = home_fallback_funcs()
-    if not fallback:
-        return list(range(len(items)))
-    return [
-        index
-        for index, item in enumerate(items)
-        if _text(_value(item, "func", "name", "title")).casefold() in fallback
-    ]
 
 
 def _info_emoji(info: Any) -> str:
@@ -840,19 +811,30 @@ def _info_emoji(info: Any) -> str:
     return ""
 
 
-def _md_plugin_gate_link(
-    config: MarkdownHelpConfig, index: int, info: Any
+def _md_plugin_link(
+    config: MarkdownHelpConfig,
+    index: int,
+    info: Any,
+    fallbacks: Mapping[str, str],
 ) -> MenuLink:
-    """二级插件门蓝字链接：label=插件名+既有 emoji 口径（首个带表情条目，
-    _info_emoji），command=/help N（与键盘按钮 action.data 同源）。每插件组
-    一条，与 home 入选无关——保证零入选组仍可达。
+    """一级插件菜单蓝字链接（2026-12-26 IA 变更）：label=插件名+既有 emoji
+    口径（首个带表情条目，_info_emoji）。命令解析序：menu_meta.help_command
+    （采集点已经形状校验，此处复验容错直接构造的 HelpInfo）→
+    AMIA_HELP_PLUGIN_HELP_FALLBACK 代报映射（plugin_id casefold 匹配）→
+    /help N 详情链接回退（与键盘按钮 action.data 同源）。
     """
 
     name = _text(_value(info, "name", "plugin_name"), "帮助")
     emoji = _info_emoji(info)
+    plugin_id = _text(_value(info, "plugin_id")).casefold()
+    command = (
+        _v3_command(_value(info, "help_command", default=""))
+        or fallbacks.get(plugin_id)
+        or _command(config, index + 1)
+    )
     return MenuLink(
         label=f"{emoji} {name}".strip() if emoji else name,
-        command=_command(config, index + 1),
+        command=command,
     )
 
 
@@ -1388,50 +1370,35 @@ def _md_index_message(
     request: HelpRequest,
     config: MarkdownHelpConfig,
 ) -> Message:
-    """首页 md 路由：插件级窗口复用 _page_window；首页入选（home 申报制/兜底
-    名单）+跨组连续满行+底部二级插件门。
+    """首页 md 路由：一级插件菜单（2026-12-26 用户 IA 裁决，home 申报制废弃）。
 
-    功能区只收 home 入选条目（_home_selected_indexes），跨组连续每行 4 个、
-    组间无空行；功能蓝字直发（schema v3）不变：有合法 command 的条目直发
-    command 字面量，无 command（或形状非法）回退 /help N M 详情链接（严格制，
-    编号取原始 pm_data 位置，与详情页一致）。首页底部二级插件门：每插件组
-    一条 /help N 蓝字（每行 4 个），保证零入选组（如 Manage-T）仍可达。
-    二级/三级页、键盘、图片路径全量不变（契约 §4.7）。
+    每已加载插件组一条蓝字（每行 3 个满行排、组间无空行、末行可不足），无
+    功能链接、无单独门行——首页本身就是门；二级=插件功能菜单（/help N 全量
+    详情，功能直发见 _md_detail_message），三级=功能详情。命令解析：
+    menu_meta.help_command（形状校验非法→回退）→ AMIA_HELP_PLUGIN_HELP_FALLBACK
+    代报映射（plugin_id casefold 匹配）→ /help N 详情链接回退。插件级窗口
+    复用 _page_window（分页语义不变）；零插件空态沿用 EMPTY_ENTRIES_HINT。
     """
 
     window = _page_window(len(infos), request.page, config.button_page_size)
     if not window.valid:
         return _invalid_page_message(request, window)
-    groups: list[MenuGroup] = []
-    plugin_links: list[MenuLink] = []
-    for index, info in enumerate(infos[window.start : window.end], window.start):
-        items = list(info.pm_data)
-        groups.append(
-            MenuGroup(
-                links=[
-                    MenuLink(
-                        label=_md_link_label(items[selected]),
-                        command=_md_direct_command(
-                            config, index + 1, selected + 1, items[selected]
-                        ),
-                    )
-                    for selected in _home_selected_indexes(info)
-                ],
-            )
-        )
-        plugin_links.append(_md_plugin_gate_link(config, index, info))
+    fallbacks = plugin_help_fallbacks()
+    plugin_links = [
+        _md_plugin_link(config, index, info, fallbacks)
+        for index, info in enumerate(infos[window.start : window.end], window.start)
+    ]
     return _md_message(
         build_index_md(
             title=render_persona_text(),
             command_prefix=config.command_prefix,
-            groups=groups,
+            plugin_links=plugin_links,
             page=window.page,
             total_pages=window.total_pages,
             total=len(infos),
             feedback_quote=render_feedback_quote(),
             empty_hint=EMPTY_ENTRIES_HINT,
             nav_links=_md_paging_links(config, window),
-            plugin_links=plugin_links,
         )
     )
 
@@ -1442,7 +1409,11 @@ def _md_detail_message(
     request: HelpRequest,
     config: MarkdownHelpConfig,
 ) -> Message:
-    """插件详情页 md 路由：功能级窗口与导航链接同现有键盘口径。"""
+    """插件详情页 md 路由：功能级窗口与导航链接同现有键盘口径；功能蓝字直发
+    恢复（2026-12-26 IA 变更）：有合法 v3 command 的条目直发 command 字面量
+    （quote 编码、不含前缀），无则 /help N M 详情链接（_md_direct_command，
+    编号取原始 pm_data 位置，与详情页一致）。
+    """
 
     functions = list(info.pm_data)
     window = _page_window(len(functions), request.page, config.button_page_size)
@@ -1451,7 +1422,7 @@ def _md_detail_message(
     links = [
         MenuLink(
             label=_md_link_label(item),
-            command=_command(config, info_index + 1, index + 1),
+            command=_md_direct_command(config, info_index + 1, index + 1, item),
         )
         for index, item in enumerate(
             functions[window.start : window.end], window.start

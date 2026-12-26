@@ -113,25 +113,34 @@ def allowed_families() -> frozenset[str]:
     )
 
 
-DEFAULT_HOME_FALLBACK = (
-    "账户,交易,转账与对战,B50 与 AP50 出图,谱面与分数线查询,"
-    "曲目检索,个人身份绑定,群成员通知开关,登录设备管理"
+DEFAULT_PLUGIN_HELP_FALLBACK = (
+    "Amia-plugin-economy:经济帮助,"
+    "Amia-plugin-maimaidx:mai帮助,"
+    "Amia-plugin-qbind:qbind帮助"
 )
 
 
-def home_fallback_funcs() -> frozenset[str]:
-    """首页兜底名单（schema v3 home 键配套）：逗号分隔 func 名名单，casefold 匹配。
+def plugin_help_fallbacks() -> dict[str, str]:
+    """一级插件菜单代报映射（2026-12-26 IA 变更，接替已废弃的 home 兜底名单）。
 
-    仅对整组零 home 键的插件组生效；显式空串（含纯空白）=全组展示（兼容口径），
-    与未设置（用默认名单）区分。
+    逗号分隔「插件标识:帮助词」；插件标识口径=plugin_id（与 HelpInfo.plugin_id
+    同源，即插件 id_ 缺省回退 name；与快照测试 REPOS 扫描键一致），casefold
+    匹配；帮助词为直发词面（不含 bot 前缀）。未设置用默认映射；显式空串
+    （含纯空白）=无代报（全部插件回退 /help N 详情链接）；缺标识或缺帮助词
+    的条目跳过。
     """
 
-    raw = _setting("AMIA_HELP_HOME_FALLBACK")
+    raw = _setting("AMIA_HELP_PLUGIN_HELP_FALLBACK")
     if raw is None:
-        raw = DEFAULT_HOME_FALLBACK
-    return frozenset(
-        item for entry in raw.split(",") if (item := entry.strip().casefold())
-    )
+        raw = DEFAULT_PLUGIN_HELP_FALLBACK
+    mapping: dict[str, str] = {}
+    for entry in raw.split(","):
+        ident, sep, word = entry.partition(":")
+        ident = ident.strip().casefold()
+        word = word.strip()
+        if sep and ident and word:
+            mapping[ident] = word
+    return mapping
 
 
 def render_footer_text() -> str:

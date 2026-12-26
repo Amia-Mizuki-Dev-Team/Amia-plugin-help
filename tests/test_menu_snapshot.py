@@ -648,16 +648,39 @@ class SchemaV3ToleranceTests(unittest.TestCase):
             )
             self.assertEqual(entry["label"], "功能甲", msg=f"label={bad!r}")
 
-    def test_home_invalid_types_fall_back_to_none(self) -> None:
-        # home 申报制形状容错（契约 §5）：仅 bool 合法；非 bool（含 1/0、
-        # 字符串）→ None=缺省，非法值不触发申报制；合法键返回严格 bool。
-        normalise = self.gensokyo._normalise_function
-        for bad in ("true", 1, 0, None, ["甲"], {"x": 1}):
-            self.assertIsNone(
-                normalise({"func": "甲", "home": bad})["home"], msg=f"home={bad!r}"
+    def test_help_command_invalid_shapes_fall_back_to_empty(self) -> None:
+        # help_command 形状容错（2026-12-26 一级插件菜单轮，接替旧 home bool
+        # 容错用例——home 键随 IA 变更废弃删除）：menu_meta.help_command 与
+        # 条目级 command 同形状校验（_v3_command）：非空 str、禁 <>、多行经
+        # _text 折叠为单行；非法 → 空串（→ 兜底映射或 /help N 详情链接回退）。
+        from nonebot.plugin import PluginMetadata
+
+        def help_command_of(value: Any) -> str:
+            plugin = SimpleNamespace(
+                id_="tolerance",
+                name="tolerance",
+                module_name="tolerance",
+                metadata=PluginMetadata(
+                    name="容错",
+                    description="说明",
+                    usage="说明",
+                    extra={
+                        "menu_meta": {
+                            "family": "amia",
+                            "group": "测试",
+                            "help_command": value,
+                        },
+                        "menu_data": [{"func": "功能", "trigger_condition": "功能"}],
+                    },
+                ),
             )
-        self.assertIsInstance(normalise({"func": "甲", "home": True})["home"], bool)
-        self.assertIsInstance(normalise({"func": "甲", "home": False})["home"], bool)
+            return self.gensokyo.collect_help_infos([plugin])[0].help_command
+
+        for bad in ("", "   ", "帮助 <词>", "帮助>词", 123, None, b"bytes", ["帮助"]):
+            self.assertEqual(help_command_of(bad), "", msg=f"help_command={bad!r}")
+        # 单行口径（§3-4）：换行经 _text 折叠为空格，折叠后仍合法则用
+        self.assertEqual(help_command_of("经济\n帮助"), "经济 帮助")
+        self.assertEqual(help_command_of("经济帮助"), "经济帮助")
 
     def test_command_invalid_shapes_fall_back_to_empty(self) -> None:
         normalise = self.gensokyo._normalise_function

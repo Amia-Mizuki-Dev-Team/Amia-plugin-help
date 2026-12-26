@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 BLUE_LINKS_HINT = "✨ 蓝字点一下，功能就出发咯~"
 MD_LINKS_PER_LINE = 4
+# 首页一级插件菜单（2026-12-26 IA 变更）：每插件组一条蓝字，每行 3 个满行排。
+PLUGIN_LINKS_PER_LINE = 3
 LINK_SEPARATOR = " | "
 _LABEL_BREAKERS = re.compile(r"[\[\]()]")
 
@@ -32,14 +34,6 @@ class MenuLink:
 
     label: str
     command: str
-
-
-@dataclass(frozen=True, slots=True)
-class MenuGroup:
-    """索引页插件分组：一组 home 入选的功能蓝字链接（首页跨组连续满行渲染，
-    无组头行）。"""
-
-    links: Sequence[MenuLink] = ()
 
 
 def inline_cmd_link(label: str, command: str) -> str:
@@ -55,12 +49,12 @@ def _join_links(links: Sequence[MenuLink]) -> str:
     )
 
 
-def _link_lines(links: Sequence[MenuLink]) -> list[str]:
-    """功能链接行：每行 MD_LINKS_PER_LINE 个、「 | 」分隔，客户端自动换行。"""
+def _link_lines(links: Sequence[MenuLink], per_line: int) -> list[str]:
+    """链接行构造：每行 per_line 个、「 | 」分隔，客户端自动换行。"""
 
     return [
-        _join_links(links[index : index + MD_LINKS_PER_LINE])
-        for index in range(0, len(links), MD_LINKS_PER_LINE)
+        _join_links(links[index : index + per_line])
+        for index in range(0, len(links), per_line)
     ]
 
 
@@ -75,21 +69,20 @@ def build_index_md(  # noqa: PLR0913
     *,
     title: str,
     command_prefix: str,
-    groups: Sequence[MenuGroup],
+    plugin_links: Sequence[MenuLink],
     page: int,
     total_pages: int,
     total: int,
     feedback_quote: str = "",
     empty_hint: str = "",
     nav_links: Sequence[MenuLink] = (),
-    plugin_links: Sequence[MenuLink] = (),
 ) -> str:
-    """首页 md：标题 + 条件引用块 + 蓝字提示 + 跨组连续满行功能链接行（每行
-    4 个，组间无空行，末行可不足）+ 二级插件门链接行（同 4/行）+ 页码与翻页
-    链接。
+    """首页 md：标题 + 条件引用块 + 蓝字提示 + 一级插件菜单（每插件组一条蓝字，
+    每行 3 个满行排、组间无空行、末行可不足）+ 页码与翻页链接。
 
-    plugin_links 为二级插件门：每插件组一条 /help N 链接（调用方已筛好，与
-    home 入选无关），保证零入选组仍可达；功能区为空（empty_hint）时门照出。
+    首页本身就是门（2026-12-26 IA 变更）：无功能链接、无单独插件门行、无组间
+    空行；plugin_links 由调用方按窗口筛好（每已加载插件组一条）。plugin_links
+    为空（零插件）且 empty_hint 非空时输出空态提示；分页窗口语义不变。
     """
 
     lines: list[str] = []
@@ -99,16 +92,12 @@ def build_index_md(  # noqa: PLR0913
         lines.append(feedback_quote)
     lines.append(BLUE_LINKS_HINT)
     lines.append(_typing_hint(command_prefix))
-    # 空态门控看全部入选链接（fix-r3 审查遗留）：窗口内全为空组时也要出空态
-    # 提示，不能因 groups 非空而吞掉 empty_hint。home 入选发生在上游 gensokyo，
-    # 构造器只渲染筛后结果。
-    all_links = [link for group in groups for link in group.links]
-    if all_links:
-        lines.extend(_link_lines(all_links))
+    # 空态门控看插件链接：窗口内零插件才出空态提示（首页即一级插件菜单，
+    # 无条目插件仍有按钮——/help N 详情页含插件说明回退行）。
+    if plugin_links:
+        lines.extend(_link_lines(plugin_links, PLUGIN_LINKS_PER_LINE))
     elif empty_hint:
         lines.append(empty_hint)
-    if plugin_links:
-        lines.extend(_link_lines(plugin_links))
     if total_pages > 1:
         lines.append(f"第 {page} / {total_pages} 页 · 共 {total} 项")
     if nav_links:
@@ -128,7 +117,7 @@ def build_detail_md(  # noqa: PLR0913
     """插件详情页 md：标题 + 功能链接行 + 页码与导航链接。"""
 
     lines: list[str] = [title]
-    lines.extend(_link_lines(links))
+    lines.extend(_link_lines(links, MD_LINKS_PER_LINE))
     if total_pages > 1:
         lines.append(f"第 {page} / {total_pages} 页 · 共 {total} 项")
     if nav_links:
